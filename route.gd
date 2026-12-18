@@ -1,0 +1,51 @@
+extends RefCounted
+const AREAS=["落日荒原","废城外环","黑松林","霜原公路","火山隘口","雾谷"]
+const FOG=[0.30,0.35,0.40,0.45,0.50,0.60]
+const TINT=["00000000","66375633","16464066","4672a578","b43d1e55","4d406c80"]
+static func region(d):return int(d/20.0)%AREAS.size()
+static func speed(d):
+ if d<10:return 0.25
+ return FOG[region(d)]
+static func seed_route(d):
+ if not d.has("route"):
+  d.route={"next":0.08 if d.n==0 else d.d+0.38,"fuel":0,"box":0,"battle":0,"gate":0,"recent":"","gold":0,"queue":[]}
+ var r=d.route
+ for k in ["fuel","box","battle","gate","gold"]:r[k]=int(r[k])
+ if r.queue.is_empty():
+  for j in 3:r.queue.append(pick(r,d.n+j))
+static func pick(r,n):
+ var tag=""
+ if n<5:tag=["箱","雾犬","站","阿遥","金箱"][n]
+ elif n==8:tag="军火商"
+ elif n==12:tag="入口"
+ elif r.fuel>=6:tag="站"
+ elif r.box>=3:tag="箱"
+ elif r.gate>=10:tag="入口"
+ else:
+  var pool={"箱":28,"金箱":9,"站":14,"军火商":12,"阿遥":8,"入口":10}
+  if r.recent!="":pool.erase(r.recent)
+  if r.fuel<2:pool.erase("站")
+  if r.gate<3 or n<12:pool.erase("入口")
+  var total=0
+  for w in pool.values():total+=w
+  var ticket=randi_range(1,total)
+  for key in pool:
+   ticket-=pool[key]
+   if ticket<=0:
+    tag=key
+    break
+ if tag=="箱" and r.gold>=10:tag="金箱"
+ r.fuel=0 if tag=="站" else r.fuel+1
+ r.box=0 if tag in ["箱","金箱"] else r.box+1
+ r.gate=0 if tag=="入口" else r.gate+1
+ r.battle=r.battle+1 if tag in ["雾犬","野猪"] else 0
+ r.gold=0 if tag=="金箱" else r.gold+1
+ r.recent=tag
+ return tag
+static func advance(d):
+ var r=d.route
+ var result=r.queue.pop_front()
+ d.n+=1
+ r.queue.append(pick(r,d.n+2))
+ r.next=[0.08,0.26,0.78,1.55,2.35][d.n] if d.n<5 else d.d+randf_range(0.72,1.05)
+ return result
