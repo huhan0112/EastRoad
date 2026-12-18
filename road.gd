@@ -1,6 +1,8 @@
 extends Node2D
 
 var SAVE="user://road-v5.json"
+var rider95=preload("res://rider95.gd").new()
+var profiles=preload("res://profile95.gd").new()
 const NAMES=["普通摩托车", "赤焰 · 巡航重机", "赤焰 · 突击四轮", "赤焰皮卡", "赤焰 · 破障", "赤焰 · 重锤", "赤焰 · 铁骑", "赤焰 · 熔炉", "赤焰 · 破军", "赤焰 · 天罚", "电动三轮车", "黄沙 · 厢式三轮", "黄沙 · 微型宿营车", "黄沙房车", "黄沙 · 营地", "黄沙 · 堡垒", "黄沙 · 远行", "黄沙 · 绿洲", "黄沙 · 天穹", "黄沙 · 方舟", "山地摩托车", "蓝隼 · 拉力摩托", "蓝隼 · 沙丘越野", "蓝隼跑车", "蓝隼 · 疾风", "蓝隼 · 流星", "蓝隼 · 逐光", "蓝隼 · 掠影", "蓝隼 · 飞翼", "蓝隼 · 光梭"]
 const ITEMS=["尾弩","机枪","装甲底架","节油器","涡轮","风铃","子弹","零件","核心","食物","药品","汽油","弩箭"]
 const DESC=["后向攻击 10","双向攻击 7 · 连射","伤害降低 35%","油耗降低 30%","车速提高 15%","车内装饰","机枪专用 · 一次一发","改装与制造","升级与精密制造","饱食 +30 · 也可赠予车友","治疗疾病 · 恢复 25 生命","油箱容量 12 L","尾弩专用 · 一次一支"]
@@ -114,6 +116,9 @@ var drops=[]
 var swap=0.0
 var wind_sound=false
 var speed_fx=0.0
+var pitch97=0.0
+var heave97=0.0
+var compression97=0.0
 var menu_clock=0.0
 
 var aim=Vector2.ZERO
@@ -200,26 +205,30 @@ func fog_speed():return Route.speed(s.d)-(0.05 if s.k==2 and s.lv>=6 else 0)
 func log8(msg):
  notice_log.push_front(msg)
  if notice_log.size()>6:notice_log.pop_back()
-func duplicate_drop(g):
- if g.locked or g.grade>=s.policy.scrap or s.inv[g.kind]==0:return false
- for owned in s.gear:
+func duplicate_drop(g,data=null):
+ if data==null:data=s
+ if g.locked or g.grade>=data.policy.scrap or data.inv[g.kind]==0:return false
+ for owned in data.gear:
   if owned.kind==g.kind and Loot.model(owned)==Loot.model(g) and owned.grade>=g.grade:
    return true
  return false
-func award(kind,grade=-1,gold=false,drop=false):
+func roll_item96(data,kind,grade,gold,drop):
  if grade<0:
-  grade=Loot.roll(gold,s.d)
+  grade=Loot.roll(gold,data.d)
   if drop:
-   s.pity+=1
-   if s.pity>=10:grade=max(grade,3)
-   if grade>=3:s.pity=0
+   data.pity+=1
+   if data.pity>=10:grade=max(grade,3)
+   if grade>=3:data.pity=0
  if grade==6:
-  for other in s.gear:
+  for other in data.gear:
    if other.kind==kind and other.grade==6:grade=5
- s.serial+=1
- var g=Loot.create(s.serial,kind,grade,s.lv)
- g.model=randi_range(0,2) if grade!=6 and s.n>1 and drop else 0
+ data.serial+=1
+ var g=Loot.create(data.serial,kind,grade,data.lv)
+ g.model=randi_range(0,2) if grade!=6 and data.n>1 and drop else 0
  if g.grade==6:g.model=0
+ return g
+func award(kind,grade=-1,gold=false,drop=false):
+ var g=roll_item96(s,kind,grade,gold,drop)
  if drop and pilot() and duplicate_drop(g):
   s.inv[7]+=Loot.yield_parts(g)
   log8("自动分解 "+Loot.name_of(g))
@@ -380,10 +389,11 @@ func show_end():
  dash.icon("map",207,99,27,BRASS)
  label82(233,107,"本次旅程    /    "+s.get("cause","旅程结束"),21,BRASS)
  label82(193,179,"%.2f km"%s.d,44,IVORY)
- image(self,car(s.k,stage()),662,75,331,125)
+ car_image95(self,s.k,stage(),662,75,331,125)
  box(self,193,208,815,1,IRON)
  label82(195,242,"击杀  %d       开箱  %d       学校通关  %d       车辆  Lv.%d       今日  %.2f km"%[s.kills,s.boxes,s.wins,s.lv,s.today],18,IVORY)
  label82(195,283,"驾驶员遇难，拖车无法救援。" if s.journey.driver<=0 else "本局拖车救援已使用" if s.rescues else "拖车救援会保留全部装备和里程，零件和核心减半，车辆最多回退一级。",16,ASH,0,false)
+ road_btn(22,16,126,36,"档案  F2",profiles.open)
  road_btn(194,320,310,50,"重新选车",func():post_run=false,"swap",s.rescues>0)
  if mini:road_btn(848,74,159,34,"恢复大窗",mode,"wheel")
  if not s.rescues and s.journey.driver>0:road_btn(535,320,470,50,"呼叫拖车   ·   每局一次",tow,"car",true)
@@ -408,12 +418,12 @@ func compare_gear(g):
  if g.id==s.slots[other]:return {}
  return worn(other)
 func flip_compare():compare=not compare
-const BRASS=Color("edb86b")
-const IVORY=Color("fff1d7")
+const BRASS=Color("dbaf70")
+const IVORY=Color("eee5d5")
 const ASH=Color("c0b4af")
 const SLATE=Color("938c92")
-const IRON=Color("514046")
-const COAL=Color("100f17")
+const IRON=Color("464349")
+const COAL=Color("131318")
 const JADE=Color("81e1bf")
 const FIRE=Color("ff9369")
 var skin=preload("res://terminal.gd").new()
@@ -422,7 +432,7 @@ var switched_at=-1.0
 var hover_tip=""
 var last_press=Vector2(-10,-10)
 var pressed_at=-1.0
-func hot(r):return not testing() and r.has_point(ui.get_local_mouse_position())
+func hot(r):return focus82<0 and not testing() and r.has_point(ui.get_local_mouse_position())
 func bind_hit(r,fn,tip=""):
  desk_hits.append([r,fn])
  if (hot(r) or focus82==desk_hits.size()-1) and tip!="":hover_tip=tip
@@ -431,94 +441,93 @@ func slab(r,fn,label,primary=false,enabled=true,mark="",size=15,tip=""):
  var over=hot(r) and enabled
  var tint=BRASS if primary else IVORY
  if not enabled:tint=Color("92848a")
- var base=Color("352e33") if not primary else Color("f6b85c")
- if over:base=Color("57413a") if not primary else Color("ffd282")
- if not enabled:base=Color("25232b")
- var y=r.position.y
- var x=r.position.x
+ var base=Color("302f35") if not primary else BRASS
+ if over:base=Color("444049") if not primary else Color("efd096")
+ if not enabled:base=Color("222229")
+ if primary and enabled:tint=Color("201911")
  var center=r.get_center()
- var w=r.size.x
- if enabled and primary:skin.light(center.x,center.y+4,w*1.24,r.size.y*1.65,BRASS,0.23)
- skin.pad(Rect2(r.position+Vector2(0,2),r.size),Color("91512d") if primary and enabled else Color("0a0a11"))
- skin.pad(r,base,Color("ffe5a3") if primary and enabled else (BRASS if over else Color("665359") if enabled else Color("3e363e")))
- if enabled:
-  skin.mist(r.grow(-2),Color("ffffff15"),Color("5a20122e"))
-  box(ui,x+5,y+1,w-10,1,Color("ffffff22"))
-  if primary:
-   for j in [x+8,x+w-8]:skin.gem(j,center.y,2.4,Color("854019"))
-   tint=Color("362012")
+ skin.pad(r,base,BRASS if over else (Color("625c58") if enabled else IRON),3)
  if mark!="":
   var tw=strong.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
   skin.icon(mark,center.x-tw/2-4,center.y,17,tint)
  ui_type(center.x+(11 if mark!="" else 0),center.y+size*0.37,label,size,tint,true,0.5)
  if enabled:bind_hit(r,fn,tip)
+# Navigation retains the original numeric routes and shortcuts.
+const GARAGE94=[0,1,2,5,3]
+const TRAVEL94=[8,4]
+const PAGES94=["背包","制造","载具","进化","驾驶","装甲","频道","家园","旅程"]
+const TITLE94=17
+const BODY94=15
+const NOTE94=14
+const INSET94=24
+func nav_link94(x,w,title,target,on,major):
+ var r=Rect2(x,7,w,48)
+ var c=BRASS if on else (IVORY if hot(r) else (IVORY if major else ASH))
+ if hot(r):box(ui,x+3,10,w-6,42,Color("302e33"))
+ ui_type(x+w/2.0,37,title,TITLE94 if major else BODY94,c,on,0.5)
+ if on:box(ui,x+12,50,w-24,2,BRASS)
+ bind_hit(r,page.bind(target))
 func nav81():
  box(ui,0,0,960,62,COAL)
- skin.mist(Rect2(0,0,960,61),Color("3c30357d"),Color("15151a00"))
- box(ui,0,61,960,1,Color("7e5c3e"))
- logo(32,34)
- for i in 9:
-  var x=64+i*79
-  var r=Rect2(x,0,78,61)
-  var on=i==tab
-  var c=BRASS if on else (IVORY if hot(r) else ASH)
-  if on or hot(r):skin.mist(r,Color("f1913400"),Color("f4984044") if on else Color("f4984020"))
-  if on:
-   skin.light(x+39,58,100,18,c,0.37)
-   box(ui,x+5,59,68,2,c)
-   skin.gem(x+39,59,4,c)
-  if i<2:stamp83(ui,icons[50+i],x+26,4,26,26)
-  elif i>=5:
-   var group=["plates","cargo","pups","cargo"][i-5]
-   var part=[5,5,3*int(s.home90.dog),4][i-5]
-   cabin.picture(ui,group,part,Rect2(x+22,3,34,29),false,Color.WHITE if on or hot(r) else Color("d3c8c6"))
-  else:skin.icon(["car","up","wheel"][i-2],x+39,18,21,c)
-  ui_type(x+39,49,["背包","制造","载具","进化","驾驶","装甲","频道","家园","旅程"][i],14,c,true,0.5)
-  if (i==6 and radio.unread()) or (i==8 and trip.warning()):ui.draw_circle(Vector2(x+56,12),4,FIRE)
-  bind_hit(r,page.bind(i),"快捷键  %d"%(i+1))
- box(ui,777,14,1,35,IRON)
- for j in 2:
-  var r=Rect2(787+j*79,14,74,34)
-  var on=reduced if j==0 else paused
-  var c=BRASS if on else ASH
-  if hot(r):c=IVORY
-  skin.pad(r,Color("453330") if on else Color("221f27"),Color("856340") if on else IRON,17)
-  skin.icon(("vib" if not j else ("start" if paused else "pause")),r.position.x+18,31,17,c)
-  ui_type(r.position.x+34,36,("轻震" if reduced else "震屏") if not j else ("继续" if paused else "暂停"),13,c,true)
-  bind_hit(r,settings.bind(1) if not j else pause_run,"切换震屏强度" if j==0 else "")
+ box(ui,0,61,960,1,IRON)
+ var group=0 if tab in GARAGE94 else (1 if tab==7 else (2 if tab==6 else 3))
+ var targets=[0,7,6,8]
+ for i in 4:
+  var x=12+i*78
+  nav_link94(x,78,["车库","家园","频道","旅程"][i],targets[i],group==i,true)
+  if (i==2 and radio.unread()) or (i==3 and trip.warning()):
+   skin.gem(x+65,21,4,FIRE)
+ box(ui,338,19,1,24,IRON)
+ var links=GARAGE94 if group==0 else (TRAVEL94 if group==3 else [])
+ for j in links.size():
+  var id=links[j]
+  nav_link94(348+j*66,66,PAGES94[id],id,tab==id,false)
+ if group==1:
+  ui_type(365,37,"亚空间家园",BODY94,ASH)
+ if group==2:ui_type(365,37,"车载电台",BODY94,ASH)
+ slab(Rect2(684,14,72,34),profiles.open,"领取" if profiles.ready_count()>0 else "档案",profiles.ready_count()>0,true,"",14,"驾驶员与存档   F2")
+ slab(Rect2(766,14,78,34),settings.bind(1),"轻震" if reduced else "震屏",false,true,"",NOTE94,"切换震屏强度")
+ slab(Rect2(856,14,80,34),pause_run,"继续" if paused else "暂停",paused,true,"",BODY94)
+
+func road_state94():
+ if safety_note!="":return "保护停车"
+ if paused:return "已暂停"
+ if choice():return "等待选择，雾已停"
+ if s.event=="箱":return "等待开箱，雾仍在追"
+ if s.event=="学校":return "学校剩余 %d 秒"%ceili(s.left)
+ if combat():return "交战中"
+ if s.inv[11]<=0 and s.journey.refuel<=0:return "能源耗尽"
+ if s.journey.wait>0:return "停车 %d 秒"%ceili(s.journey.wait)
+ if s.journey.refuel>0:return "补能 %d 秒"%ceili(s.journey.refuel)
+ return "行驶中" if moving() else "停车中"
+
 func footer81():
- var cost=COST[min(8,s.lv-1)]
+ var urgent=choice() or s.event=="箱" or combat() or s.gap<=2 or s.inv[11]<=0 or safety_note!=""
+ var can_level=tab in [2,3,5] and s.lv<10 and not choice() and s.event!="箱"
  box(ui,0,599,960,81,COAL)
- skin.mist(Rect2(0,599,960,81),Color("342631a0"),Color("26182200"))
- box(ui,0,599,960,1,Color("7b5a43"))
- var c=PAINT[s.k]
- skin.light(57,639,150,78,c,0.18)
- image(ui,car(s.k,stage()),16,610,86,55)
- ui_type(112,632,NAMES[s.k*10+stage()],17,IVORY,true)
- numeral(111,659,"LV.%02d"%s.lv,15,c)
- for i in 10:skin.pad(Rect2(163+i*12,652,9,5),c if i<s.lv else IRON,Color.TRANSPARENT,1)
- box(ui,307,615,1,46,IRON)
- if tab==7:
-  ui_type(337,634,"%.2f km    /    雾距 %.2f km"%[s.d,s.gap],15,FIRE if s.gap<=2 else ASH,true)
-  ui_type(337,658,("暂停" if paused else ("遭遇 "+s.event if s.event!="" else ("行驶中" if moving() else "停车中")))+"     耐久 %d%%"%roundi(100*s.hp/hpmax()),14,BRASS,true)
- elif Time.get_ticks_msec()<notice_end:
-  skin.icon("check",339,639,21,JADE)
-  ui_type(357,645,bag_notice,15,JADE,true)
- elif s.lv<10:
-  for i in 2:
-   var x=331+i*151
-   var need=cost if i==0 else 1
-   skin.light(x+22,641,70,64,RARE[i+7],0.23)
-   item_art(i+7,x,619,41,42)
-   ui_type(x+51,630,["升级零件","升级核心"][i],13,ASH)
-   numeral(x+51,654,"%d / %d"%[s.inv[i+7],need],18,JADE if s.inv[i+7]>=need else FIRE)
- var r=Rect2(641,616,295,45)
- if choice() or s.event=="箱":slab(r,desk.hide,"停车待选   ·   返回公路",true,true,"map")
- elif tab==7 and (combat() or s.gap<=2):slab(r,desk.hide,"返回公路   ·   雾距 %.2f km"%s.gap,true,true,"shield")
- elif s.lv<10:slab(r,upgrade,"升级 Lv.%d   ·   %s"%[s.lv+1,slot_info(s.k,s.lv+1)],true,s.inv[7]>=cost and s.inv[8]>0,"up")
- else:ui_type(911,646,"最高等级  /  Lv.10",18,BRASS,true,1)
+ box(ui,0,599,960,1,IRON)
+ ui_type(INSET94,635,road_state94(),BODY94,FIRE if urgent else IVORY,true)
+ ui_type(INSET94,658,"雾距 %.2f km"%s.gap,NOTE94,FIRE if s.gap<=2 else ASH)
+ if can_level:
+  var cost=COST[s.lv-1]
+  ui_type(220,635,"%s   Lv.%d"%[NAMES[s.k*10+stage()],s.lv],BODY94,IVORY,true)
+  ui_type(220,658,"零件 %d / %d     核心 %d / 1"%[s.inv[7],cost,s.inv[8]],NOTE94,ASH)
+  slab(Rect2(470,619,290,40),upgrade,"升级 Lv.%d   ·   %s"%[s.lv+1,slot_info(s.k,s.lv+1)],not urgent,s.inv[7]>=cost and s.inv[8]>0,"",NOTE94)
+ else:
+  var msg="耐久 %d%%     %s %d%%"%[roundi(100.0*s.hp/hpmax()),"电量" if electric() else "油量",roundi(100*s.inv[11]/12.0)]
+  if not urgent and Time.get_ticks_msec()<notice_end:msg=bag_notice.left(32)
+  elif not urgent and tab==7:msg+="      %.2f km"%s.d
+  ui_type(220,645,msg,BODY94,ASH)
+ slab(Rect2(786,619,150,40),desk.hide,"返回公路",urgent,true,"",BODY94)
+var focus_rect94=Rect2()
 func draw_desk():
+ focus_rect94=desk_hits[focus82][0] if focus82>=0 and focus82<desk_hits.size() else Rect2()
  desk_hits.clear()
+ if profiles.screen>=0:
+  hover_tip=""
+  profiles.draw()
+  if focus82>=0 and focus82<desk_hits.size():skin.edge(desk_hits[focus82][0].grow(2),BRASS)
+  return
  if s.is_empty() or s.dead or demo:return
  hover_tip=""
  box(ui,0,0,960,680,COAL)
@@ -540,7 +549,7 @@ func draw_desk():
  footer81()
  if focus82>=0 and focus82<desk_hits.size():skin.edge(desk_hits[focus82][0].grow(2),Color("ffe4a2"))
  if hover_tip!="":
-  var m=ui.get_local_mouse_position()
+  var m=desk_hits[focus82][0].get_center() if focus82>=0 and focus82<desk_hits.size() else ui.get_local_mouse_position()
   var w=font.get_string_size(hover_tip,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+24
   var x=clampf(m.x-w/2,12,948-w)
   var y=m.y+22 if m.y<530 else m.y-49
@@ -554,6 +563,44 @@ func section(x,y,w,label):
  var a=x+strong.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+14
  skin.gem(a,y-6,3,BRASS)
  box(ui,a+5,y-6,x+w-a-5,1,IRON)
+var policy_open94=false
+func toggle_policy94():
+ policy_open94=not policy_open94
+ focus82=-1
+
+func policy_summary94(p):
+ var pickup="首箱之后需升至 3 级并开启机械臂"
+ if p.chest==0:pickup="跳过全部宝箱"
+ elif s.lv>=3 and s.opts[1]:
+  pickup="只拾取稀有箱" if p.chest==2 or s.opts[0] else "雾距充足时拾取沿途宝箱"
+ elif s.lv>=3:pickup="机械臂已关闭，首箱后跳过"
+ if p.chest!=0 and (s.lv<3 or not s.opts[1]) and (p.chest==2 or (s.lv>=2 and s.opts[0])):
+  pickup="仅稀有箱，首箱后仍需启用机械臂"
+ var repair_rule=["不自动修车","耐久降至 40% 时使用维修包","耐久降至 65% 时使用维修包"][p.repair]
+ var buys=[]
+ if p.auto_level:buys.append("升级")
+ if p.fuel:buys.append("补能")
+ if p.shop:buys.append("买弹药")
+ var spending="不自动升级、补能或购弹" if buys.is_empty() else "、".join(buys)+"，保留 %d 零件"%p.reserve
+ var rules=[
+  ["沿途宝箱",pickup],
+  ["紧急处理","危急时保护停车" if p.protect else "不启用保护停车"],
+  ["维修包",repair_rule+"    库存 %d"%s.journey.kits],
+  ["废弃学校","已通关且满足安全条件时进入" if p.gate else "绕过学校"],
+  ["零件开支",spending],
+  ["重复掉落",["不自动分解","只分解新获得的重复普通装备","只分解新获得的重复普通和优良装备"][p.scrap]]]
+ box(ui,0,218,960,381,COAL)
+ ui_type(36,259,"自动驾驶规则",TITLE94,IVORY,true)
+ ui_type(190,258,"生效时仍消耗能源与弹药",NOTE94,ASH)
+ for j in rules.size():
+  var y=299+j*46
+  box(ui,36,y-23,884,1,IRON)
+  ui_type(40,y+6,rules[j][0],BODY94,ASH)
+  ui_type(216,y+6,rules[j][1],16,IVORY)
+ ui_type(40,580,"自动赠礼已开启" if p.gifts else "不自动赠礼",NOTE94,ASH)
+ ui_type(916,580,"车库 → 载具 → 驾驶策略可设置机械臂",NOTE94,ASH,false,1)
+ slab(Rect2(724,233,196,35),toggle_policy94,"调整全部策略",false,true,"",BODY94)
+
 func driver81():
  var p=s.policy
  view82.sky(ui,area82(),Rect2(0,62,960,149))
@@ -571,12 +618,20 @@ func driver81():
  skin.light(41,89,29,29,JADE if active else BRASS,0.42)
  ui.draw_circle(Vector2(41,89),4,JADE if active else BRASS)
  ui_type(54,94,"自动驾驶中" if active and not paused else ("旅程暂停" if paused else "手动驾驶"),14,JADE if active and not paused else Color("ffdc99"),true)
- ui_type(34,135,"自动驾驶",30,IVORY,true)
+ ui_type(34,135,"驾驶策略",26,IVORY,true)
  ui_type(36,160,SCENES[area82()]+"    /    %.2f km"%s.d,14,IVORY)
  slab(Rect2(35,173,211,32),cycle_policy.bind("pilot"),["手动决策","仅摸鱼模式自动","两种模式均自动"][p.pilot],false,true,"swap",14,"点击切换自动驾驶的适用模式")
- skin.pad(Rect2(763,81,172,36),Color("160f19ca"),Color("eeb87977"),18)
- skin.icon("speed",785,99,19,BRASS)
- ui_type(805,104,"预计续航 %.1f km"%(s.inv[11]/fuel()),13,IVORY,true)
+ if not policy_open94:
+  var estimate=profiles.OFFLINE.forecast(self)
+  skin.mist(Rect2(710,62,250,156),Color("140f1900"),Color("140f19ed"),true)
+  ui_type(930,91,"离线续航预估" if profiles.eligible() else "离线条件未满足",14,BRASS,true,1)
+  ui_type(930,119,profiles.OFFLINE.duration(estimate.seconds)+"   /   %.1f km"%estimate.km,16,IVORY,true,1)
+  ui_type(930,146,"约 %d 箱   ·   %s"%[estimate.boxes,estimate.risk],14,IVORY,false,1)
+  ui_type(930,174,"按当前耗能估算"+("，含储备" if p.fuel else "，不含储备"),13,ASH,false,1)
+ if not policy_open94:
+  policy_summary94(p)
+  return
+ slab(Rect2(765,163,166,36),toggle_policy94,"返回策略摘要")
  var lines=[
  ["chest","开箱策略",["全部跳过","按机械臂设置","仅稀有箱"][p.chest],"首箱之后需要机械臂，雾距不足时弃箱。","chest"],
  ["repair","自动维修",["关闭","耐久 ≤ 40%","耐久 ≤ 65%"][p.repair],"使用维修包恢复耐久。","repair"],
@@ -640,6 +695,9 @@ func clear_visuals():
  aim=Vector2.ZERO
  shift=0
  speed_fx=0
+ pitch97=0.0
+ heave97=0.0
+ compression97=0.0
  swap=0
  show_time=0
  sockets=[Vector2.ZERO,Vector2.ZERO]
@@ -650,8 +708,9 @@ func vehicle_rect():
  var w=car_width()
  var tex=art[car(s.k,stage())]
  var h=w*float(tex.get_height())/tex.get_width()
- var bob=sin(shift/13.0)*1.1+sin(shift/37.0)*0.75
- return Rect2(round(cx+car_push-w*0.5),round(381+abs(car_push)*0.18+bob-h),w,h)
+ var travel=0.0 if reduced else heave97
+ var height=round(h)+travel
+ return Rect2(round(cx+car_push-w*0.5),381-height,w,height)
 
 func read_data(file):
  var data=Storage.read(file)
@@ -945,7 +1004,26 @@ func animate(dt):
  swap=max(0,swap-dt)
  for f in drops:f[3]+=dt
  while drops.size()>0 and drops.front()[3]>0.65:drops.pop_front()
- speed_fx=lerpf(speed_fx,velocity() if moving() else 0.0,min(1,dt*6))
+ var target_speed=velocity() if moving() else 0.0
+ var acceleration=target_speed-speed_fx
+ speed_fx=lerpf(speed_fx,target_speed,1.0-exp(-dt*7.0))
+ if speed_fx<0.001:speed_fx=0.0
+ if reduced:
+  pitch97=0.0
+  heave97=0.0
+  compression97=0.0
+ else:
+  var rough=1.0 if area82() in [0,3,4,10,13] else 0.62
+  var rear=suspension97(shift)
+  var front=suspension97(shift+car_width()*0.61)
+  var weight=clampf(speed_fx,0,1)*rough
+  var target_pitch=clampf(-acceleration*3.8+(rear-front)*weight,-2.5,2.5)
+  pitch97=lerpf(pitch97,target_pitch,1.0-exp(-dt*12))
+  var ride=(rear+front)*0.7*weight+0.23*sin(t*9.2)
+  var step=minf(dt,0.04)
+  compression97+=(ride-heave97)*step*195
+  compression97*=exp(-step*15)
+  heave97=clampf(heave97+compression97*step,-1.8,1.8)
  shift+=dt*245*speed_fx
  var cruise_x=480.0
  if s.event=="箱" or grab>0:
@@ -966,7 +1044,7 @@ func _process(dt):
   if not s.is_empty() and not demo and s.date!=Time.get_date_string_from_system():
    s.today=0
    s.date=Time.get_date_string_from_system()
-  save_game()
+  if not s.is_empty():save_game()
  if not paused and not demo:safety_note=""
  if fx.paused!=paused:fx.paused=paused
  if not paused and not s.is_empty() and not s.dead:
@@ -1014,6 +1092,7 @@ func _ready():
    tex=load(path)
   else:
    tex=ImageTexture.create_from_image(Image.load_from_file(path))
+  if testing() and FileAccess.file_exists(path):tex.set_meta("check_source97",path)
   art.append(tex)
  view82.init(art[0])
  for j in 12:art.append(view82.load_art("series/car%d"%j))
@@ -1024,30 +1103,29 @@ func _ready():
  ui.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
  cast_sheet=view82.load_art("series/cast")
  cabin.init(view82)
- for mod in [trip,armor_shop,radio,home]:mod.init(self)
+ for mod in [trip,armor_shop,radio,home,profiles]:mod.init(self)
  if not testing():
   old_save=read_data("user://road-v1.json")
   if old_save.get("dead",false):old_save={}
   var source=SAVE
-  if not FileAccess.file_exists(SAVE) and not FileAccess.file_exists(SAVE+".bak"):
+  if profiles.slot==0 and not FileAccess.file_exists(SAVE) and not FileAccess.file_exists(SAVE+".bak"):
    for ver in [4,3,2]:
     source="user://road-v%d.json"%ver
     if FileAccess.file_exists(source) or FileAccess.file_exists(source+".bak"):break
   s=read_data(source)
   var recovered=false
-  if s.is_empty() and Storage.read(source).is_empty() and (FileAccess.file_exists(source) or FileAccess.file_exists(source+".bak")):
+  if Storage.future(source):
+   storage_failure=true
+  elif s.is_empty() and Storage.read(source).is_empty() and (FileAccess.file_exists(source) or FileAccess.file_exists(source+".bak")):
    s=read_data(source+".bak")
    recovered=not s.is_empty()
    storage_failure=not recovered
   if not s.is_empty():
    resume_run()
+   profiles.login(recovered)
    if recovered:say("已从备份恢复旅程")
-   if s.get("mini_mode",false):mode(true)
-   if s.get("halted",false):
-    paused=true
-    safety_note="保护停车　·　请先检查补给"
  get_window().gui_embed_subwindows=false
- desk.title="雾线以东    /    车载终端    0.9.3"
+ desk.title="雾线以东    /    车载终端    0.9.7"
  desk.visible=false
  desk.size=Vector2i(960,680)
  desk.content_scale_size=desk.size
@@ -1072,6 +1150,7 @@ func _ready():
   if e is InputEventKey or e is InputEventJoypadButton:ui.accept_event()
   else:click(e,desk_hits))
  desk.close_requested.connect(desk.hide)
+ desk.visibility_changed.connect(sync_profile95)
  if testing():call_deferred("test_game")
 
 var focus82=-1
@@ -1084,12 +1163,25 @@ func terminal_key(e):
  if not (e is InputEventKey or e is InputEventJoypadButton) or not e.pressed:return
  var code=e.keycode if e is InputEventKey else -1
  if e.is_echo() and code in [KEY_ESCAPE,KEY_ENTER,KEY_SPACE]:return
+ if code==KEY_F2:
+  if profiles.screen>=0:profiles.close()
+  else:profiles.open()
+  return
  if e.is_action_pressed("ui_cancel") or code==KEY_ESCAPE:
-  if tab==7 and home.back():ui.queue_redraw()
+  if profiles.screen>=0:
+   profiles.back()
+   ui.queue_redraw()
+   return
+  if tab==5 and armor_shop.try_on:armor_shop.cancel_preview94()
+  elif tab==4 and policy_open94:toggle_policy94()
+  elif tab==7 and home.back():
+   ui.queue_redraw()
+   return
   elif compare:compare=false
   elif confirm_uid and confirm_until>Time.get_ticks_msec():confirm_uid=0
   else:desk.hide()
   focus82=-1
+ elif profiles.screen>=0 and code not in [KEY_TAB,KEY_ENTER,KEY_KP_ENTER,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN] and not e is InputEventJoypadButton:return
  elif code>=KEY_1 and code<=KEY_9:page(code-KEY_1)
  elif code in [KEY_B,KEY_I,KEY_G,KEY_P,KEY_F,KEY_J]:page({KEY_B:0,KEY_I:0,KEY_G:5,KEY_P:6,KEY_F:7,KEY_J:8}[code])
  elif code==KEY_SPACE:pause_run()
@@ -1098,6 +1190,7 @@ func terminal_key(e):
   fn.call()
   if not fx.muted:skin.tick(false)
  elif code==KEY_TAB:
+  if focus82<0 and e.shift_pressed:focus82=0
   focus82=posmod(focus82+(-1 if e.shift_pressed else 1),max(1,desk_hits.size()))
  else:
   var dir=Vector2.ZERO
@@ -1120,23 +1213,75 @@ func terminal_key(e):
 
 func testing():
  return "--road-test" in OS.get_cmdline_user_args() or "--road-ui" in OS.get_cmdline_user_args()
-func save_game():
- if testing() or demo:return
- if storage_failure and s.is_empty():return
- if not s.is_empty():
-  s.mini_mode=mini
-  s.halted=paused and safety_note!=""
+func sync_profile95():
+ if not desk.visible:profiles.screen=-1
+
+func reset_profile95():
+ paused=false
+ safety_note=""
+ storage_failure=false
+ clear_visuals()
+ trip.report_ready=false
+ trip.panel=0
+ home.enter(-1)
+ home.note=""
+ home.playing_until=0.0
+ armor_shop.try_on=false
+ armor_shop.selected=0
+ armor_shop.kind=0
+ post_run=false
+ notice_log.clear()
+ notice_end=0
+ show_time=0
+ timer=0
+ selected=7
+ category=0
+ current_uid=0
+ bag_page=0
+ active_slot=-1
+ reset_until=0
+ recipe=0
+ board="........."
+ tab=0
+ policy_open94=false
+ focus82=-1
+ chrome_dirty=true
+ desk_hits.clear()
+
+func save_game(leaving=false):
+ if testing() or demo:return false
+ if storage_failure and s.is_empty():return false
+ if not s.is_empty():profiles.stamp(leaving)
  if not Storage.write(SAVE,s):
   say("存档写入失败，保留上次进度")
+  return false
+ return true
 func _notification(what):
- if what==NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree():save_game()
+ if what==NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree() and not s.is_empty():save_game(true)
 func start(k):
+ if storage_failure and s.is_empty():
+  profiles.open()
+  profiles.message="当前档案已损坏或版本较新，请使用其他档案"
+  return
+ if profiles.screen>=0:desk.hide()
+ profiles.screen=-1
+ policy_open94=false
+ armor_shop.try_on=false
  home.enter(-1)
  focus82=-1
  reset_until=0
  clear_visuals()
  var legacy_home=s.get("home90",{}).duplicate(true) if s.get("dead",false) else {}
+ var look=profiles.clean(s.get("driver95",profiles.prestart))
+ var pending_seconds=profiles.seconds(s.get("bank95",0))
+ var previous_logs=s.get("logs97",[]).duplicate(true)
+ var unclaimed=s.get("pending96",[]).duplicate()
  s=fresh(k)
+ s.pending96=unclaimed
+ s.logs97=previous_logs
+ if not previous_logs.is_empty():s.report96=previous_logs[0].duplicate()
+ s.driver95=look
+ s.bank95=pending_seconds
  if legacy_home.size():s.home90=legacy_home
  trip.report_ready=false
  post_run=false
@@ -1412,7 +1557,7 @@ func arrive():
   "雾犬","野猪":fight(s.event)
   "站":
    if s.get("auto_stop",false):service()
- if choice() or s.event=="箱":speed_fx=0.0
+ if choice() or s.event=="箱":pitch97=1.5 if not reduced else 0.0
 func moving():return s.journey.wait<=0 and s.journey.refuel<=0 and not choice() and s.inv[11]>0 and s.event not in ["箱","学校"]
 func combat():return s.event in ["学校","野猪","雾犬"]
 func tick(dt):
@@ -1475,6 +1620,9 @@ func _input(e):
   chrome_dirty=true
   queue_redraw()
  if e is InputEventKey and e.pressed and not e.echo:
+  if e.keycode==KEY_F2 and not demo:
+   profiles.open()
+   return
   if s.is_empty() or s.dead:
    if mini and e.keycode==KEY_ESCAPE:
     mode()
@@ -1509,7 +1657,7 @@ func click(e,list):
  if e is InputEventMouseButton and e.pressed:
   queue_redraw()
   chrome_dirty=true
-  if list==desk_hits and tab==0 and not compare and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+  if list==desk_hits and profiles.screen<0 and tab==0 and not compare and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
    stack_change(bag_page+(-1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1))
    ui.queue_redraw()
    return
@@ -1529,6 +1677,12 @@ func txt(node,x,y,msg,size=16,col=PALE):
  node.draw_string(font,Vector2(x,y),str(msg),HORIZONTAL_ALIGNMENT_LEFT,-1,size,col)
 func box(node,x,y,w,h,col):
  node.draw_rect(Rect2(x,y,w,h),col)
+func vehicle95(k,j,pose=0):
+ var state=snapshot if demo else s
+ var look=profiles.clean(state.get("driver95",profiles.prestart))
+ return rider95.texture(profiles,art[car(k,j)],k*10+j,look,pose)
+func car_image95(node,k,j,x,y,w,h):
+ stamp83(node,vehicle95(k,j),x,y,w,h)
 func image(node,id,x,y,w,h):
  stamp83(node,art[id],x,y,w,h)
 func stamp83(node,tex,x,y,w,h):
@@ -1545,11 +1699,14 @@ func button(node,x,y,w,label,fn,active=false,enabled=true,h=34):
   list.append([r,fn])
 func open_desk():
  if demo:return
+ profiles.screen=-1
  if trip.report_ready and not desk.visible:
   trip.report_ready=false
   page(8)
  if selected<0 or s.inv[selected]<=0:bag_filter(category)
  if selected<6 and selected>=0 and gear_idx.get(current_uid,{}).get("kind",-1)!=selected:pick_item(first_of(selected))
+ present95()
+func present95():
  if not desk.visible:
   desk.always_on_top=mini
   focus82=-1
@@ -1600,6 +1757,8 @@ func request_chrome():
   chrome_dirty=true
   return
  var key=[roundi(s.d*100),roundi(s.gap*100),int(s.hp*10),int(s.inv[11]*100),s.event,ceili(s.left),s.inv[6],s.inv[12],s.hint_left,s.lv,s.k,safety_note,toast if show_time>0 else "",paused,(0 if demo else radio.unread()),ceili(s.journey.wait),ceili(s.journey.refuel),int(s.journey.guard),trip.warning(),music_off,mini,demo,demo_load,demo_kind,demo_region,pilot(),s.eq[0],s.eq[1]]
+ if mini and not demo:
+  key.append([mini_quiet94(),ceili(s.journey.boost),radio.pending(),ceili(s.radio90.at-s.clock) if radio.pending() else 0])
  if chrome_dirty or chrome_key!=key:
   chrome_key=key
   chrome_dirty=false
@@ -1630,7 +1789,7 @@ func paint_start():
  dash.mist(Rect2(0,0,1200,450),Color("100918ad"),Color("170d1bf9"))
  dash.light(584,65,654,185,BRASS,0.21)
  label82(600,51,"雾 线 以 东",35,IVORY,0.5)
- label82(600,75,"E A S T    R O A D     /     0.9.3",12,Color("ffe0a4"),0.5)
+ label82(600,75,"E A S T    R O A D     /     0.9.7",12,Color("ffe0a4"),0.5)
  for side in [-1,1]:
   dash.gem(600+side*129,43,5,BRASS)
   draw_line(Vector2(600+side*141,43),Vector2(600+side*214,43),BRASS,1)
@@ -1649,7 +1808,7 @@ func paint_start():
   label82(x+49,130,ROUTE[j]+"型",17,IVORY)
   label82(x+352,130,"0%d"%[j+1],19,ac,1)
   shadow(self,Vector2(x+188,270),126,8)
-  image(self,car(j,0),x+28,134-(4 if over else 0),320,138)
+  car_image95(self,j,0,x+28,134-(4 if over else 0),320,138)
   label82(x+22,315,NAMES[j*10],23,IVORY)
   label82(x+22,353,["武器伤害 +30%    ·    赤焰皮卡","高耐久与减伤    ·    黄沙房车","低油耗与高车速    ·    蓝隼跑车"][j],15,ASH,0,false)
   dash.pad(Rect2(x+269,301,86,43),ac if over else Color(ac,0.12),ac)
@@ -1660,6 +1819,7 @@ func paint_start():
  label82(27,422,"选择起始载具   /   方向键切换，回车出发" if s.is_empty() else "上次行驶  %.1f km"%s.d,15,ASH,0,false)
  if mini:road_btn(655,394,147,41,"恢复大窗",mode,"wheel")
  if not old_save.is_empty():road_btn(812,394,193,41,"旧版旅程  %.1f km"%old_save.d,load_old,"map")
+ road_btn(466,394,162,41,"捏脸与档案  F2",profiles.open)
  road_btn(1016,394,157,41,"进入试车场",preview.bind(0,0),"wheel")
 var start_index=-1
 var recent_loot={}
@@ -1698,6 +1858,46 @@ func item_art82(id,x,y,size):
 func draw_scene():
  view82.road(self,area82(),shift,t,reduced,dash)
  fog_layer()
+func suspension97(px):
+ return sin(px/18.3)*0.53+sin(px/44.6)*0.61+sin(px/7.9)*0.19
+
+# Only the upper body pitches. Both tyre contact points stay on the asphalt.
+func shell97(node,tex,r,tilt,tint=Color.WHITE):
+ if absf(tilt)<0.02:
+  node.draw_texture_rect(tex,r,false,tint)
+  return
+ var down=Vector2(0,tilt)
+ var corners=PackedVector2Array([r.position-down,Vector2(r.end.x,r.position.y)+down,r.end,Vector2(r.position.x,r.end.y)])
+ node.draw_polygon(corners,PackedColorArray([tint]),PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN]),tex)
+
+func tracks97(node,points,center,bottom,factor):
+ var zone=area82()
+ var snow=zone in [3,13]
+ var wet=zone in [5,11,15]
+ var power=clampf(speed_fx,0.0,1.35)
+ var color=Color("d4f4ff") if snow else (Color("a2c8ea") if wet else Color("dba277"))
+ if snow or wet:
+  var x=center+points[0][0]*factor
+  var width=minf(x,390)
+  node.draw_line(Vector2(x-width,bottom),Vector2(x,bottom),Color("201d32",0.32*power),4)
+  for k in 25:
+   var offset=fposmod(shift+16*k,400)
+   node.draw_line(Vector2(x-offset,bottom-1),Vector2(x-offset-7,bottom+1),Color(color,0.38*(1-offset/400)*power),2)
+ if reduced or power<0.08:return
+ for i in points.size():
+  var x=center+points[i][0]*factor
+  if i>0 and not wet and not snow:continue
+  for j in (9 if i==0 else 5):
+   var a=fposmod(shift*0.008+j*0.317+i*0.41,1.0)
+   var vx=(46+36*sin(j*13.0))*power
+   var vy=(9+6*cos(j*7.0))*(1.45 if wet else 0.85)*power
+   var y=bottom-1-vy*(4*a*(1-a) if wet or snow else a)
+   var start=Vector2(x-vx*a-3,y)
+   var alpha=(1-a)*minf(power,1.0)
+   if wet:node.draw_line(start,start+Vector2(3,2-4*a),Color(color,0.74*alpha),1.4)
+   elif snow:node.draw_rect(Rect2(start,Vector2(2,2)),Color(color,0.8*alpha))
+   else:node.draw_circle(start,1.6+a*4.5,Color(color,0.31*alpha))
+
 func draw_vehicle(node,r,live):
  var st=stage()
  var bottom=r.end.y
@@ -1708,11 +1908,12 @@ func draw_vehicle(node,r,live):
  var factor=r.size.x/car_width()
  if live:view82.lamps(node,area82(),r,dash)
  shadow(node,Vector2(center,bottom-2),r.size.x*0.48,5.0)
- if live and speed_fx>0.25:
-  for j in 13:
-   var a=fmod(shift*0.007+j*0.151,1.0)
-   var c=Vector2(center+points[0][0]-a*96,bottom-4-18*a*(1+sin(j*5)))
-   box(node,c.x,c.y,3+7*a,2+a*3,Color(0.96,0.63,0.36,0.52*(1-a)))
+ if live:
+  for wheel in points:
+   var contact=Vector2(round(center+wheel[0]*factor),bottom)
+   shadow(node,contact,wheel[1]*0.80,3.0)
+   shadow(node,contact-Vector2(0,1),wheel[1]*0.54,2.0)
+ if live:tracks97(node,points,center,bottom,factor)
  if live and st>=6 and speed_fx>0.15 and not reduced:
   var tint=[Color("ff681d"),Color("ffcb74"),Color("49d9ff")][s.k]
   var size=clampf(speed_fx,0.0,1.6)
@@ -1727,7 +1928,18 @@ func draw_vehicle(node,r,live):
      var at=Vector2(rear-11-p*99*size,source_y+sin(13*i+t*3)*(4+p*11))
      node.draw_line(at,at-Vector2(5+size*12,0),Color(tint,0.74*(1-p)),1.7)
   else:dash.light(center,bottom-73,127,59,tint,0.09)
- node.draw_texture_rect(art[car(s.k,st)],r,false)
+ var tilt=pitch97 if live and not reduced else 0.0
+ var paint95=vehicle95(s.k,st,rider95.pose97(self,tilt) if live else 0)
+ shell97(node,paint95,r,tilt)
+ if live and not reduced and area82() in [5,11,15]:
+  var seat=rider95.SEATS[s.k*10+st]
+  if seat[1]!="":
+   var b=seat[0]
+   var scale97=r.size/paint95.get_size()
+   var pivot=r.position+Vector2(b[2]+3,b[3])*scale97
+   var blade=Vector2.UP.rotated(0.55+0.65*sin(t*5))*scale97.y*(b[3]-b[1])*0.88
+   node.draw_line(pivot,pivot+blade,Color("181522"),1.8)
+   node.draw_line(pivot+blade*0.58,pivot+blade,Color("c9e3ed"),0.8)
  for wh in points:
   var axis=Vector2(center+wh[0]*factor,bottom-wh[1]*factor)
   var radius=(wh[2] if wh.size()>2 else wh[1])*factor
@@ -1741,11 +1953,12 @@ func draw_vehicle(node,r,live):
   armor_shop.paint(node,r,live)
   home.paint(node,r,live)
  for i in 6:rig.variants[i]=model(i)
+ rig.pitch97=tilt
  var mounts=rig.paint(node,r,s.k,st,s.eq,s.lv>=3,aim+shake if live and aim!=Vector2.ZERO else Vector2.ZERO,recoil if live else Vector2.ZERO,arm_phase,t)
  if live:
   sockets=[mounts[0]-shake,mounts[1]-shake]
   if hit>0.125 or swap>0.42:
-   node.draw_texture_rect(art[car(s.k,st)],r,false,Color(2.8,2.2,1.8,0.68 if not reduced else 0.13))
+   shell97(node,paint95,r,tilt,Color(2.8,2.2,1.8,0.68 if not reduced else 0.13))
 func draw_monster():
  if not combat() and dying<=0:return
  var pos=foe_pos() if combat() else death_at
@@ -1794,6 +2007,8 @@ func _draw():
  draw_vehicle(self,Rect2(r.position+shake,r.size),true)
  draw_monster()
  if not demo:road_hits.append([r.grow(16),open_desk])
+ if not demo and profiles.ready_count()>0 and not combat() and s.event=="":
+  road_btn(982,61,200,36,"领取离线补给  F2",profiles.open,"",true)
  if s.event=="箱" or grab>0:
   var opening=s.event!="箱"
   var rare=opened_rare if opening else s.gold
@@ -1836,13 +2051,41 @@ func pause_run():
  paused=not paused
  if not paused:safety_note=""
  save_game()
+func mini_link94(x,w,title,fn,accent=false):
+ var r=Rect2(x,0,w,48)
+ label82(x+w/2.0,31,title,19,BRASS if accent else IVORY,0.5,false)
+ if accent:box(chrome,x+18,40,w-36,2,BRASS)
+ chrome_hits.push_front([r,fn])
+
+func mini_header94():
+ label82(22,32,"%.2f km"%s.d,21,IVORY)
+ for i in 2:
+  var x=194+220*i
+  var ratio=clampf(s.inv[11]/12.0 if i else float(s.hp)/hpmax(),0,1)
+  var col=FIRE if ratio<=0.24 else (BRASS if i else JADE)
+  label82(x,31,("电量" if electric() else "油量") if i else "耐久",18,IVORY,0,false)
+  box(chrome,x+54,20,126,7,IRON)
+  box(chrome,x+54,20,round(126*ratio),7,col)
+  if not i and s.journey.guard>0:box(chrome,x+54,31,126*clampf(s.journey.guard/trip.max_guard(),0,1),3,Color("88d9ff"))
+ label82(646,31,"雾距 %.2f km"%s.gap,20,FIRE if s.gap<=1 else IVORY)
+ mini_link94(849,88,"自动" if pilot() else "手动",go90.bind(4))
+ mini_link94(937,84,"频道",go90.bind(6),radio.unread()>0)
+ mini_link94(1021,84,"继续" if paused else "暂停",pause_run,paused)
+ mini_link94(1105,92,"大窗",mode)
+
+func mini_quiet94():
+ return not paused and moving() and s.event=="" and s.gap>1 and safety_note=="" and show_time<=0 and not radio.pending() and not trip.warning() and s.journey.boost<=0 and s.hint_left<=0 and not variant(5,2)
+
 func hud():
  box(chrome,0,0,1200,49,COAL)
- dash.mist(Rect2(0,0,1200,48),Color("54363c59"),Color("170e2000"))
- box(chrome,0,48,1200,1,Color("8a5d40"))
+ if mini and not demo:
+  mini_header94()
+  if mini_quiet94():return
+ else:
+  dash.mist(Rect2(0,0,1200,48),Color("54363c59"),Color("170e2000"))
+  box(chrome,0,48,1200,1,Color("8a5d40"))
  box(chrome,0,413,1200,37,COAL)
- box(chrome,0,413,1200,1,Color("71523b"))
- var c=PAINT[s.k]
+ box(chrome,0,413,1200,1,IRON)
  if demo:
   label82(18,31,"试车场",18,BRASS)
   label82(110,31,"Lv.%d   %s"%[s.lv,NAMES[demo_id]],16)
@@ -1855,36 +2098,37 @@ func hud():
   label82(20,438,"试装模式    /    不消耗背包物资，不计里程",15,ASH)
   meter(954,431,216,s.hp/hpmax(),HP)
   return
- dash.icon("car",27,24,24,c)
- label82(47,30,"Lv.%d"%s.lv,17,c)
- var distance="%.2f"%s.d if s.d<10000 else "%.1f"%s.d
- var fs=21 if distance.length()<=7 else 16
- label82(106,31,distance,fs,IVORY)
- label82(113+strong.get_string_size(distance,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x,30,"km",14,ASH)
- for j in 2:
-  var x=257+j*162
-  var v=s.inv[11]/12.0 if j else float(s.hp)/hpmax()
-  var color=FIRE if v<=0.24 else (BRASS if j else JADE)
-  dash.icon(("bolt" if electric() else "fuel") if j else "heart",x,24,19,color)
-  var words=("电量   %d%%"%round(v*100) if electric() else "油量   %.1f L"%s.inv[11]) if j else "耐久   %d / %d"%[ceil(s.hp),hpmax()]
-  label82(x+18,23,words,14,IVORY)
-  dash.pad(Rect2(x+18,31,112,5),IRON,Color.TRANSPARENT,2)
-  box(chrome,x+18,31,112*clampf(v,0,1),5,color)
-  for n in range(1,8):box(chrome,x+18+14*n,31,1,5,COAL)
- var fc=FIRE if s.gap<=1 else ASH
- dash.icon("shield",585,24,21,fc)
- label82(605,30,"雾距  %.2f km"%s.gap,16,fc)
- road_btn(770,7,80,34,"频道",go90.bind(6),"radio",radio.unread()>0)
- if s.journey.guard>0:box(chrome,275,37,112*minf(1,s.journey.guard/trip.max_guard()),2,Color("88d9ff"))
- road_btn(858,7,83,34,"继续" if paused else "暂停",pause_run,"start" if paused else "pause",paused)
- if mini:label82(994,31,"已静音",15,ASH,0.5)
- else:road_btn(949,7,91,34,"开声音" if music_off else "静音",settings.bind(0))
- road_btn(1049,7,136,34,"放心玩模式" if mini else "摸鱼模式",mode,"wheel",mini)
+ if not mini:
+  profiles.head(chrome,profiles.clean(s.get("driver95",[])),25,4,43)
+  chrome_hits.append([Rect2(1,0,45,48),profiles.open])
+  label82(47,30,"Lv.%d"%s.lv,17,PAINT[s.k])
+  var distance="%.2f"%s.d if s.d<10000 else "%.1f"%s.d
+  var fs=21 if distance.length()<=7 else 16
+  label82(106,31,distance,fs,IVORY)
+  label82(113+strong.get_string_size(distance,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x,30,"km",14,ASH)
+  for j in 2:
+   var x=257+j*162
+   var v=s.inv[11]/12.0 if j else float(s.hp)/hpmax()
+   var color=FIRE if v<=0.24 else (BRASS if j else JADE)
+   dash.icon(("bolt" if electric() else "fuel") if j else "heart",x,24,19,color)
+   var words=("电量   %d%%"%round(v*100) if electric() else "油量   %.1f L"%s.inv[11]) if j else "耐久   %d / %d"%[ceil(s.hp),hpmax()]
+   label82(x+18,23,words,14,IVORY)
+   dash.pad(Rect2(x+18,31,112,5),IRON,Color.TRANSPARENT,2)
+   box(chrome,x+18,31,112*clampf(v,0,1),5,color)
+   for n in range(1,8):box(chrome,x+18+14*n,31,1,5,COAL)
+  var fc=FIRE if s.gap<=1 else ASH
+  dash.icon("shield",585,24,21,fc)
+  label82(605,30,"雾距  %.2f km"%s.gap,16,fc)
+  road_btn(770,7,80,34,"频道",go90.bind(6),"radio",radio.unread()>0)
+  if s.journey.guard>0:box(chrome,275,37,112*minf(1,s.journey.guard/trip.max_guard()),2,Color("88d9ff"))
+  road_btn(858,7,83,34,"继续" if paused else "暂停",pause_run,"start" if paused else "pause",paused)
+  road_btn(949,7,91,34,"开声音" if music_off else "静音",settings.bind(0))
+  road_btn(1049,7,136,34,"摸鱼模式",mode,"wheel",mini)
  var status=""
  var mark="wheel"
  var col=ASH
  if choice() or s.event=="箱":
-  status="宝箱等待中    ·    黑雾仍在靠近" if s.event=="箱" else "已停车    ·    等待你的选择"
+  status=("拾取需停 %d 秒    ·    黑雾仍在靠近"%trip.pick_seconds() if trip.pick_seconds()>0 else "即时拾取    ·    黑雾仍在靠近") if s.event=="箱" else "已停车    ·    等待你的选择"
   mark="chest" if s.event=="箱" else "map"
   col=BRASS
  elif safety_note!="":
@@ -1922,14 +2166,20 @@ func hud():
   col=BRASS
  else:
   status=NAMES[10*s.k+stage()]+"    /    "+("暂停" if paused else ("停车" if not moving() else "巡航 %.0f km/h"%(60*velocity())))
+ if mini and s.gap<=1 and s.event=="" and moving() and not paused and show_time<=0 and not radio.pending() and not trip.warning():
+  status="黑雾正在伤害驾驶员" if s.gap<=0 else "黑雾逼近"
+  col=FIRE
  dash.icon(mark,27,432,18,col)
- label82(46,438,status,15,col,0,false)
+ label82(46,438,status,17 if mini and status.length()<=23 else 15,col,0,false)
  if s.inv[11]<=0 and s.event=="" and s.journey.refuel<=0:
   road_btn(885,417,292,29,"求援补能　耐久 −10",trade.bind(3),"fuel",true)
  else:
   var words=("自动驾驶    ·    " if pilot() else "")+SCENES[area82()]+"    /    雾速 %.2f"%fog_speed()
   if s.hint_left>0 or variant(5,2):words="前方    ·    "+str(s.route.queue[0])+"  →  "+str(s.route.queue[1])
-  label82(1177,438,words,15,JADE if pilot() else ASH,1,false)
+  if mini and not (s.hint_left>0 or variant(5,2)):
+   if combat() and not s.eq[0] and not s.eq[1]:road_btn(983,416,194,31,"查看背包  B",go90.bind(0),"",false,true,17)
+   elif s.gap<=1:label82(1177,438,"黑雾已追上" if s.gap<=0 else "雾距不足 1 km",17,FIRE,1)
+  else:label82(1177,438,words,15,JADE if pilot() else ASH,1,false)
 func depart():
  s.event=""
  show_time=0
@@ -1997,6 +2247,9 @@ func choose(i):
  compare=false
  confirm_uid=0
 func page(i):
+ profiles.screen=-1
+ armor_shop.try_on=false
+ policy_open94=false
  if i==7:home.enter(-1)
  focus82=-1
  if tab!=i:switched_at=menu_clock
@@ -2188,23 +2441,20 @@ func slot81(r,i,g,n):
  var x=r.position.x
  var y=r.position.y
  if i<0:
-  skin.pad(r,Color("100f18ce"),Color("393039"),7)
-  skin.gem(x+40,y+36,4,Color("3f3439"))
-  skin.gem(x+40,y+36,2,COAL)
+  skin.pad(r,Color("141419"),Color("29282f"),3)
   return
  var gear=i<6
  var chosen=(selected==i and (not gear or current_uid==g.id))
  var c=Color(Loot.COLORS[g.grade]) if gear else RARE[i]
- var t=0.29 if gear and g.grade>=3 else 0.15
- skin.pad(r,COAL.lerp(c,t),c if hot(r) or chosen else Color(c,0.56),7)
- skin.mist(r.grow(-2),Color(COAL,0.66),Color(COAL,0))
- skin.light(x+40,y+44,84,65,c,0.21 if gear else 0.12)
+ skin.pad(r,COAL.lerp(c,0.10 if gear else 0.045),BRASS if chosen else (ASH if hot(r) else IRON),3)
+ if gear:
+  box(ui,x+25,y+2,30,2,c)
+  if g.grade>=3:skin.gem(x+40,y+4,4,c)
  if chosen:
-  skin.edge(r.grow(2),Color("ffe0a1"))
-  skin.pad(r,Color(BRASS,0.075),Color("ffda8a"),7)
- if hot(r):skin.pad(r,Color("ffedbe19"))
+  skin.edge(r.grow(2),BRASS)
+  skin.light(x+40,y+37,80,64,c,0.18)
  var side=54 if gear else 55
- if hot(r):side+=3
+ if hot(r) and not reduced:side+=2
  item_art(i,x+40-side/2.0,y+(29 if gear else 34)-side/2.0,side,side,g.grade if gear else 0)
  if gear:
   if Loot.model(g)>0:
@@ -2300,7 +2550,7 @@ func place(i,right=false):
  board=board.substr(0,i)+ch+board.substr(i+1)
 func set_mat(i):ingredient=i
 func draw_bench():
- skin.frame(Rect2(18,76,225,510))
+ box(ui,18,76,225,510,COAL)
  section(36,108,185,"制造图纸")
  for i in RECIPES.size():
   var kind=RECIPES[i][0]
@@ -2319,7 +2569,7 @@ func draw_bench():
  var result=rec[0]
  var ready=can_make()
  var known=unlocked(recipe)
- skin.frame(Rect2(255,76,687,510))
+ box(ui,255,76,687,510,Color("19191fee"))
  skin.icon("forge",290,109,25,BRASS)
  ui_type(315,116,item_name(result),22,IVORY,true)
  ui_type(918,114,("已学会" if known else "解锁条件   ·   "+rec[2]),14,JADE if known else FIRE,true,1)
@@ -2327,7 +2577,7 @@ func draw_bench():
  ui_type(421,166,"材料摆放",16,ASH,true,0.5)
  view82.plinth(ui,Rect2(627,145,289,285),false)
  skin.mist(Rect2(627,345,289,85),Color("17171f00"),Color("17171f"))
- skin.edge(Rect2(627,145,289,285),Color("907355"))
+ box(ui,627,428,289,2,IRON)
  skin.pad(Rect2(298,178,246,246),Color("10161d"),Color("615358"),8)
  var grid_c=Color("8fc4cb24")
  for n in 15:
@@ -2397,7 +2647,7 @@ func draw_garage():
  var h=w*art[id].get_height()/art[id].get_width()
  var cx=565
  shadow(ui,Vector2(cx,440),w*0.48,11)
- image(ui,id,cx-w/2,441-h,w,h)
+ car_image95(ui,k,st,cx-w/2,441-h,w,h)
  numeral(36,186,"LEVEL   %02d"%(st+1),17,c)
  ui_type(35,228,NAMES[k*10+st],26,IVORY,true)
  box(ui,36,247,57,2,c)
@@ -2413,7 +2663,7 @@ func draw_garage():
   skin.pad(r,COAL.lerp(c,0.18 if on else 0.035),c if on or hot(r) else IRON,6)
   if on:skin.edge(r.grow(1),c)
   skin.light(x+44,532,85,61,c,0.29 if on else 0.1)
-  image(ui,car(k,j),x+3,503,81,54)
+  car_image95(ui,k,j,x+3,503,81,54)
   numeral(x+8,497,"LV.%02d"%(j+1),13,c if on else ASH)
   if j==stage() and k==s.k:skin.icon("check",x+73,491,16,JADE)
   var title=NAMES[k*10+j]
@@ -2424,19 +2674,19 @@ func gear_tile(x,y,i):
  var mount=s.eq[i]
  var tint=Color(Loot.COLORS[worn(i).grade]) if mount else SLATE
  var active=active_slot==i
- skin.pad(r,COAL.lerp(tint,0.13 if mount else 0.055),BRASS if hot(r) or active else Color(tint,0.56),7)
- skin.pad(Rect2(x+7,y+7,60,60),COAL,Color(tint,0.46))
- if active:skin.edge(r.grow(1),BRASS)
+ if active or hot(r):
+  box(ui,x,y,192,74,Color("25232be8"))
+  box(ui,x if x<480 else x+189,y+7,3,60,BRASS if active else ASH)
  if s.inv[i]:
-  skin.light(x+37,y+40,66,62,tint,0.19)
-  item_art(i,x+10,y+10,54,54,gear_idx[first_of(i)].grade)
+  var grade=worn(i).grade if mount else gear_idx[first_of(i)].grade
+  item_art(i,x+10,y+10,54,54,grade)
  else:skin.icon(["target","ammo","shield","fuel","speed","gift"][i],x+37,y+37,28,IRON)
  ui_type(x+78,y+28,(Loot.GRADES[worn(i).grade]+"   +%d"%worn(i).plus) if mount else PART[i],13,tint)
  var label=(Loot.RELICS[i] if unique_effect(i) else Loot.base_name(worn(i))) if mount else (("可替换" if replacing(i)>=0 else "可装配") if s.inv[i] else "空置")
  ui_type(x+78,y+54,label,17,IVORY if mount or s.inv[i] else SLATE,true)
  bind_hit(r,focus_mount.bind(i))
 func draw_stats():
- ui.draw_texture_rect_region(art[41],Rect2(0,62,960,269),Rect2(0,250,1536,611))
+ cabin.panorama(ui,"garage",Rect2(0,62,960,269))
  skin.mist(Rect2(0,62,378,269),Color("10101bfa"),Color("10101b00"),true)
  skin.mist(Rect2(582,62,378,269),Color("10101b00"),Color("10101bfa"),true)
  skin.mist(Rect2(0,62,960,100),Color("100e19ef"),Color("100e1900"))
@@ -2444,13 +2694,13 @@ func draw_stats():
  for j in 6:gear_tile(18 if j<3 else 750,77+j%3*83,[0,2,5,1,3,4][j])
  ui_type(480,97,NAMES[s.k*10+stage()],21,IVORY,true,0.5)
  var tex=art[car(s.k,stage())]
- var w=min(342.0,(119.0 if s.eq[0] and s.eq[1] else 140.0)*tex.get_width()/tex.get_height())
+ var w=min(392.0,(128.0 if s.eq[0] and s.eq[1] else 153.0)*tex.get_width()/tex.get_height())
  var h=w*tex.get_height()/float(tex.get_width())
  draw_vehicle(ui,Rect2(480-w/2,297-h,w,h),false)
  bind_hit(Rect2(480-w/2,297-h,w,h),page.bind(5),"在车身上安装贴片")
  ui_type(235,318,ROUTE[s.k]+"型    ·    Lv.%d"%s.lv,14,IVORY,true)
  ui_type(724,318,"武器槽   %d / %d"%[int(s.eq[0])+int(s.eq[1]),2 if dual() else 1],14,IVORY,true,1)
- skin.frame(Rect2(18,336,924,250))
+ box(ui,0,331,960,268,COAL)
  var i=active_slot
  if i>=0:
   var g=worn(i)
@@ -2493,7 +2743,7 @@ func draw_stats():
    if on:skin.icon("check",pos+164,505,16,JADE)
    if can:bind_hit(r,set_crew.bind(j+1))
   slab(Rect2(728,498,192,37),restart,"再次确认清空本局" if reset_until>Time.get_ticks_msec() else "重新选车",false,true,"swap",14)
-  ui_type(41,568,"金色为已启用。交易、补给和避险选项可在顶部的自动驾驶页设置。",14,ASH)
+  ui_type(41,568,"金色表示已启用。前往旅程 → 驾驶，设置交易、补给和避险。",14,ASH)
   return
  var lines=[
  ["车体耐久","%d / %d"%[ceil(s.hp),hpmax()]],["伤害减免","%.1f%%"%((1-armor())*100)],["雾距","%.2f km"%s.gap],["今日里程","%.1f km"%s.today],
@@ -2580,7 +2830,141 @@ func capture(label,on_desk=false):
  else:await RenderingServer.frame_post_draw
  var win=desk if on_desk else get_viewport()
  win.get_texture().get_image().save_png("user://test8-"+label+".png")
+func verify_profile95():
+ var d={"bank95":600,"inv":[0,0,0,0,0,0,0,0,0,0,0,8,0],"pending96":[]}
+ assert(profiles.payout(d) and d.inv[7]==1 and d.inv[6]==2 and d.inv[12]==3)
+ assert(not profiles.payout(d))
+ assert(profiles.clean([1,9,9,9,9,9])==[1,9,9,9,9,9])
+ assert(profiles.clean([-2,11,-8,null,0,4])==[0,9,0,0,0,4])
+ var prior=s
+ var was_mini=mini
+ var was_paused=paused
+ var was_note=safety_note
+ var was_demo=demo
+ s=fresh(0)
+ paused=false
+ demo=false
+ safety_note=""
+ mini=false
+ s.policy.pilot=1
+ assert(not profiles.eligible())
+ mini=true
+ assert(profiles.eligible())
+ paused=true
+ assert(not profiles.eligible())
+ paused=false
+ mini=false
+ s.policy.pilot=2
+ assert(profiles.eligible())
+ s.driver95=[1,9,8,7,6,5]
+ profiles.stamp(true)
+ assert(s.away95>0)
+ profiles.stamp(false)
+ assert(s.away95==0)
+ s=prior
+ mini=was_mini
+ paused=was_paused
+ demo=was_demo
+ safety_note=was_note
+ print("PROFILE95 checks passed")
+
+func verify_offline96():
+ start(0)
+ s.policy.pilot=2
+ var before=s.duplicate(true)
+ var forecast=profiles.OFFLINE.forecast(self)
+ assert(forecast.boxes==1 and is_equal_approx(forecast.km,8.0/fuel()) and s==before)
+ var v=velocity()
+ var burn=v*fuel()
+ var next=s.route.next
+ var at=s.radio90.at
+ s.journey.check=0.1
+ s.away95=1000
+ s.sync96=true
+ profiles.settle(s,1300)
+ assert(is_equal_approx(s.clock,60.0) and is_equal_approx(s.d,v))
+ assert(s.logs97.size()==1 and s.logs97[0].away==300 and s.logs97[0].common==0)
+ assert(is_equal_approx(s.inv[11],8.0-burn) and is_equal_approx(s.gap,12.0+v-0.25))
+ assert(is_equal_approx(s.route.next-s.d,next) and is_equal_approx(s.radio90.at-s.clock,at))
+ assert(s.journey.check==0.1 and s.journey.sick==0 and s.journey.battles==0 and s.event=="")
+ profiles.settle(s,2000)
+ assert(is_equal_approx(s.clock,60.0))
+ s.away95=2000
+ profiles.settle(s,1500)
+ assert(s.away95==0 and is_equal_approx(s.clock,60.0))
+ s.progress96=9.999
+ s.away95=2000
+ profiles.settle(s,2010)
+ assert(profiles.ready_count()==1 and s.n==1 and s.journey.wait>0)
+ assert(s.logs97.size()==2 and s.logs97[0].common==1)
+ var temp="user://offline96-check.json"
+ assert(Storage.write(temp,s))
+ var copy=read_data(temp)
+ assert(copy.away95==0 and copy.pending96.size()==1 and copy.report96.km>0)
+ assert(profiles.payout(copy) and copy.inv[0]==1 and not profiles.payout(copy))
+ assert(Storage.write(temp,copy))
+ var claimed=read_data(temp)
+ assert(claimed.inv[0]==1 and not profiles.payout(claimed))
+ assert(profiles.ready_count()==1)
+ s.journey.wait=0
+ s.inv[11]=0.001
+ s.away95=2010
+ profiles.settle(s,3010)
+ assert(paused and s.inv[11]==0 and not s.dead)
+ paused=false
+ safety_note=""
+ s.policy.protect=false
+ s.inv[11]=0.001
+ s.gap=0.001
+ s.away95=3010
+ profiles.settle(s,4010)
+ assert(s.dead and s.gap==0)
+ start(1)
+ s.policy.pilot=2
+ s.policy.fuel=true
+ s.inv[11]=1.0
+ s.journey.sick=1
+ s.journey.sick_time=200.0
+ s.journey.check=0.1
+ s.sync96=true
+ s.away95=1000
+ profiles.settle(s,1045)
+ assert(is_zero_approx(s.journey.reserve) and is_equal_approx(s.inv[11],4.0))
+ assert(s.journey.driver==100 and s.journey.sick_time==200 and s.journey.check==0.1)
+ assert(is_zero_approx(s.d) and s.gap<12.0)
+ print("OFFLINE96_OK")
+ get_tree().quit()
+
+func verify_visual97():
+ assert(home.hulls97.size()==6)
+ for hull in home.hulls97:assert(hull.get_size()==Vector2(374,164))
+ var checked=0
+ for k in 3:
+  start(k)
+  for lv in range(1,11):
+   s.lv=lv
+   armor_shop.ensure()
+   for index in armor_shop.zones().size():
+    var tex=armor_shop.surface97(index,index%6)
+    assert(tex.get_width()>0 and tex.get_height()>0)
+    checked+=1
+   for pose in 4:
+    assert(vehicle95(k,lv-1,pose).get_size()==art[car(k,lv-1)].get_size())
+   for step in 12:
+    animate(0.016)
+    assert(absf(vehicle_rect().end.y-381.0)<0.001)
+ assert(checked==172)
+ print("VISUAL97_OK")
+ get_tree().quit()
+
 func test_game():
+ verify_profile95()
+ if "--verify97" in OS.get_cmdline_user_args():
+  verify_visual97()
+  return
+ if "--verify96" in OS.get_cmdline_user_args():
+  verify_offline96()
+  return
  if "--draw90" in OS.get_cmdline_user_args():
   await draw_test90()
   return
@@ -2865,13 +3249,33 @@ func verify81():
  await get_tree().process_frame
  if DisplayServer.get_name()=="headless":await get_tree().process_frame
  else:await RenderingServer.frame_post_draw
- await press81(415,34)
+ await press81(129,34)
+ assert(tab==7)
+ for i in 6:
+  var point=home.DOCK94[i]
+  await press81(point[0]+169,point[1]+55)
+  assert(home.room==i)
+  await keys82(KEY_ESCAPE)
+  assert(home.room==-1 and focus82==i)
+ await press81(480,328)
+ assert(home.mode92==3)
+ await keys82(KEY_ESCAPE)
+ assert(home.mode92==0)
+ await press81(285,34)
+ assert(tab==8)
+ await press81(460,34)
  assert(tab==4)
+ await press81(806,248)
+ assert(policy_open94)
  await press81(859,348)
  assert(s.policy.fuel)
  await press81(859,348)
  assert(not s.policy.fuel)
- await press81(182,29)
+ await keys82(KEY_ESCAPE)
+ assert(tab==4 and not policy_open94 and desk.visible)
+ await press81(51,29)
+ assert(tab==0)
+ await press81(460,29)
  assert(tab==1)
  await press81(509,533)
  assert(board==".........")
@@ -2888,12 +3292,14 @@ func verify81():
  var before_count=s.inv[0]
  await press81(707,542)
  assert(s.inv[0]==before_count+1)
- await press81(261,36)
+ await press81(532,36)
+ assert(tab==2)
  await press81(812,113)
  assert(active_slot==1)
  await press81(813,363)
  assert(tab==0 and selected==1 and current_uid==s.slots[1])
- await press81(341,25)
+ await press81(645,25)
+ assert(tab==3)
  await press81(341,96)
  await press81(897,512)
  assert(garage==2 and focus_car==9)
@@ -3317,6 +3723,22 @@ func verify90():
  print("VERIFY90_OK")
  get_tree().quit()
 
+func verify_links94(n):
+ var expected=[0,7,6,8]
+ if n in GARAGE94:expected.append_array(GARAGE94)
+ if n in TRAVEL94:expected.append_array(TRAVEL94)
+ var back_found=false
+ var pause_found=false
+ for hit in desk_hits:
+  var action=hit[1]
+  if action==desk.hide:back_found=true
+  if action==pause_run:pause_found=true
+  if hit[0].position.y<62 and action.get_method()==&"page":
+   var args=action.get_bound_arguments()
+   if args.size()==1:expected.erase(args[0])
+ assert(expected.is_empty() and back_found and pause_found)
+ if n==7:assert(desk_hits.size()>=15)
+
 func draw_test90():
  start(0)
  paused=true
@@ -3336,7 +3758,7 @@ func draw_test90():
    for n in 9:
     page(n)
     await capture("check",true)
-    assert(desk_hits.size()>=10)
+    verify_links94(n)
    page(7)
    home.act(0)
    home.act(2)
@@ -3418,6 +3840,12 @@ func verify_armor90():
   s.lv=10
   armor_shop.ensure()
   for i in 6:give_patch(i)
+  var preview_before=s.patch90.duplicate(true)
+  armor_shop.pick(0)
+  armor_shop.choose(1)
+  assert(armor_shop.try_on and s.patch90==preview_before)
+  armor_shop.cancel_preview94()
+  assert(not armor_shop.try_on and s.patch90==preview_before)
   var count=0
   for pile in s.patch90.stock:count+=pile.size()
   armor_shop.fill()

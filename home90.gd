@@ -311,10 +311,12 @@ var spot=0
 var speech=""
 var speaker=-1
 var layouts=[]
+var hulls97=[]
 var people=[]
 var decor=[]
 func load_rooms():
  for i in 6:
+  hulls97.append(g.view82.load_art("series/cabin/hull97_"+str(i)))
   layouts.append(g.view82.load_art("series/cabin/zone"+str(i)))
   people.append(g.view82.load_art("series/cabin/crew"+str(i)))
   decor.append(g.view82.load_art("series/cabin/decor"+str(i)))
@@ -342,8 +344,13 @@ func enter(i):
  catalog=0
  g.focus82=-1
 func back():
- if mode92!=0:enter(room)
- elif room>=0:enter(-1)
+ if mode92!=0:
+  rack=false
+  view(0)
+ elif room>=0:
+  var prev=room
+  enter(-1)
+  g.focus82=prev
  else:return false
  return true
 func view(n):
@@ -405,7 +412,7 @@ func render_room(i,r,full):
  for lvl in range(1,a.level):
   var lamp=x+w*(0.22 if lvl==1 else 0.78)
   g.skin.light(lamp,y+height*0.16,w*0.31,height*0.54,g.BRASS,0.39)
-  g.skin.star(lamp,y+height*0.11,height*0.041,g.BRASS)
+  if full:g.skin.star(lamp,y+height*0.11,height*0.041,g.BRASS)
  for j in range(2+a.level):
   var xx=x+w*[0.16,0.49,0.84,0.325,0.665][j]
   var bounds=Rect2(xx-w*0.078,floor_y-height*0.48,w*0.156,height*0.48)
@@ -429,43 +436,50 @@ func render_room(i,r,full):
  var actor=resident(i)
  var time=0.0 if g.reduced else g.s.clock
  if actor>=0:
-  var cx=x+w*(0.37+0.09*sin(time*0.14+i*2))
+  var cx=x+w*(0.33+(0.032 if full else 0.025)*sin(time*0.14+i*2))
   var area=Rect2(cx-height*0.185,floor_y-height*0.59,height*0.37,height*0.66)
   var tex=people[ACTORS[i]]
   var size=tex.get_size()*minf(area.size.x/tex.get_width(),area.size.y/tex.get_height())
   g.shadow(g.ui,Vector2(cx,area.end.y-2),height*0.116,height*0.023)
-  g.ui.draw_texture_rect(tex,Rect2(Vector2(cx-size.x/2,area.end.y-size.y),size),false)
-  if full:
-   g.skin.pad(Rect2(cx-42,area.position.y-29,84,26),Color("19121fe5"),g.BRASS,12)
-   g.ui_type(cx,area.position.y-10,NAMES[i],14,g.IVORY,true,0.5)
-   g.bind_hit(Rect2(area.position-Vector2(0,30),area.size+Vector2(0,30)),talk.bind(i),"聊一聊")
+  var foot=Vector2(cx-size.x/2,area.end.y-size.y)
+  g.ui.draw_texture_rect(tex,Rect2(foot.round(),size.round()),false)
+  if full and mode92==0:
+   g.bind_hit(area,talk.bind(i),"和"+NAMES[i]+"聊聊")
+ if full and mode92==0:
+  var driver_x=x+w*0.71
+  var tall=height*0.59
+  g.shadow(g.ui,Vector2(driver_x,floor_y+2),tall*0.17,3)
+  g.profiles.person(g.ui,g.profiles.clean(g.s.get("driver95",[])),driver_x,floor_y-tall+2,tall)
  if i in [1,3,4,5]:
   var target=Rect2(x+w*0.55,floor_y-height*0.33,height*0.42,height*0.36)
   g.cabin.picture(g.ui,"machines" if i in [1,4] else "cargo",[0,2,0,3,0,1][i],target,true)
-  if full:g.bind_hit(target,feature.bind(i),["","生产管理","","制造台","车载设备","驾驶员治疗"][i])
+  if full and mode92==0:g.bind_hit(target,feature.bind(i),["","生产管理","","制造台","车载设备","驾驶员治疗"][i])
  if i==(0 if h.pet and not h.ride else 2):
   var target=Rect2(x+w*0.589,floor_y-height*0.31,height*0.42,height*0.37)
   g.cabin.picture(g.ui,"wrench" if h.dog else "wheat",3 if i==0 else (1 if fposmod(time,4)<0.24 else 0),target,true)
-  if full:g.bind_hit(target,view.bind(3),"看看小狗")
+  if full and mode92==0:g.bind_hit(target,view.bind(3),"看看小狗")
 func draw():
  var h=g.s.home90
  if mode92==3:
   draw_production()
   g.slab(Rect2(245,90,122,32),back,"返回家园",false,true,"left",14)
   return
- g.cabin.panorama(g.ui,"aurora" if _night() else "sunset",Rect2(18,76,924,509))
- g.box(g.ui,18,76,924,509,Color("110c1ad9"))
  if room<0:
   hub93(h)
   return
+ g.cabin.panorama(g.ui,"aurora" if _night() else "sunset",Rect2(18,76,924,509))
+ g.box(g.ui,18,76,924,509,Color("110c1ad9"))
  var a=h.rooms[room]
  g.slab(Rect2(32,86,113,36),enter.bind(-1),"总览",false,true,"left",14)
  g.ui_type(164,113,ROOMS[room]+"    Lv.%d"%a.level,20,g.IVORY,true)
- g.ui_type(485,111,"零件 ×%d"%g.s.inv[7],14,g.BRASS,true)
- var locked=room==1 and g.s.lv<a.level*3
- var label="已满级" if a.level==3 else ("需车 Lv.%d"%(a.level*3) if locked else "扩建  ·  %d 零件"%(4*a.level))
- g.slab(Rect2(595,86,171,36),upgrade_room,label,false,not locked and not g.paused and a.level<3 and g.s.inv[7]>=a.level*4,"up",14,"每级增加一个摆放位置")
- g.slab(Rect2(776,86,147,36),view.bind(0 if mode92==1 else 1),"完成装饰" if mode92==1 else "装饰房间",true,true,"",15)
+ if mode92==1:
+  var locked=room==1 and g.s.lv<a.level*3
+  var label="已满级" if a.level==3 else ("需车 Lv.%d"%(a.level*3) if locked else "扩建  ·  %d 零件"%(4*a.level))
+  g.ui_type(468,111,"零件 ×%d"%g.s.inv[7],14,g.BRASS,true)
+  g.slab(Rect2(595,86,171,36),upgrade_room,label,false,not locked and not g.paused and a.level<3 and g.s.inv[7]>=a.level*4,"up",14,"每级增加一个摆放位置")
+ if mode92 in [0,1]:
+  g.slab(Rect2(768,86,155,36),view.bind(0 if mode92==1 else 1),"完成装饰" if mode92==1 else "布置与扩建",mode92==1,true,"",15)
+ g.box(g.ui,30,429,900,155,g.COAL)
  render_room(room,Rect2(30,133,900,296),true)
  if mode92==1:
   g.ui_type(42,459,"已暂停，继续旅程后可以摆放家具。" if g.paused else "先点房内位置，再选家具。基础家具可自由使用。",15,g.IVORY,true)
@@ -495,11 +509,11 @@ func draw():
   var status="可摆放 %d 件家具"%(2+a.level)
   if who<0:status+="    ·    "+["阿遥好感 20 后来访","","等北向在频道报平安","老葛正在随车工作","",""][room]
   g.ui_type(46,521,status,15,g.ASH)
-  if who>=0:g.slab(Rect2(535,480,175,50),talk.bind(room),"和"+NAMES[who]+"聊聊")
-  g.slab(Rect2(726,480,188,50),feature.bind(room),["宠物互动","温室生产","宠物互动","进入制造台","管理设备","治疗与补给"][room],true)
+  if who>=0:g.slab(Rect2(535,480,175,44),talk.bind(room),"和"+NAMES[who]+"聊聊")
+  g.slab(Rect2(726,480,188,44),feature.bind(room),["宠物互动","温室生产","宠物互动","进入制造台","管理设备","治疗与补给"][room])
 
 const START93=[[4,6,2],[3,7,-1],[5,8,0],[9,-1,1],[-1,10,5],[2,11,3]]
-const COLORS93=["ff98d5","62ebbd","ffbd68","ff7953","62d8ff","ffabc4"]
+const DOCK94=[[86,99],[548,119],[32,253],[592,271],[92,410],[539,423]]
 const KEEPS=["观星镜","异星花","旧车模型","熔火砧","等离子球","基因灯"]
 const STORY=["镜筒上刻着两个日期。一个是出发那天，另一个还没到。","花瓣上的水珠向上飘。小林用它记下了这里的第一场雨。","车门上的蓝路牌能掀开，背面写着扳手第一次坐车的里程。","老葛留下的第一道锤印还在发热。靠近时能听见第二下。","小满说，光丝每跳一次，就有一辆失联的车找到了方向。","两条光带一直绕着彼此。苏医生说那是她和妹妹的心跳。"]
 var cores=[]
@@ -513,55 +527,62 @@ func inspect93(i):
 func catalog93():
  catalog=1-catalog
  g.focus82=-1
+# Rails sit behind the cabins. Only the active threshold lights up.
+func rail94(i,x,y):
+ var side=-1 if i%2==0 else 1
+ var start=Vector2(x+(345 if side<0 else -7),y+116)
+ var joint=Vector2(480+side*22,328)
+ var cable=PackedVector2Array()
+ for j in 25:
+  var u=j/24.0
+  var p=start.lerp(joint,u)
+  p.y+=4*u*(1-u)*(34 if i<4 else 15)
+  cable.append(p.round())
+ g.ui.draw_polyline(cable,Color("100f1c"),5)
+ g.ui.draw_polyline(cable,Color("71605a"),1)
+
+func shell97(i,x,y,on):
+ g.ui.draw_texture_rect(hulls97[i],Rect2(x-18,y-30,374,164),false)
+ if on:
+  g.box(g.ui,x+104,y+112,130,2,g.BRASS)
+  for dx in [-4,342]:
+   g.skin.light(x+dx,y+27,30,23,g.BRASS,0.64)
+   g.skin.light(x+dx,y+107,26,20,g.BRASS,0.5)
+ if g.s.home90.rooms[i].level>1:
+  for n in g.s.home90.rooms[i].level-1:
+   g.box(g.ui,x+160+n*13,y+129,8,2,g.BRASS)
+
 func hub93(h):
- var t=0.0 if g.reduced else g.menu_clock
- var cyan=Color("88eeff")
  var total=0
  for a in h.rooms:total+=a.level-1
  var tier=mini(5,int(total*0.45))
- g.ui.draw_texture_rect(space,Rect2(18,76,924,509),false)
- g.box(g.ui,18,76,924,509,Color("060c2040"))
- g.skin.mist(Rect2(18,76,924,80),Color("050b1afb"),Color("050b1a00"))
- g.ui_type(39,112,"亚空间家园",23,g.IVORY,true)
- g.ui_type(185,111,"空间扩建   %02d / 12"%total,14,cyan,true)
- g.slab(Rect2(764,84,157,35),view.bind(3),"宠物与生产",false,true,"heart",14)
- var center=Vector2(480,350)
+ g.ui.draw_texture_rect(space,Rect2(0,62,960,537),false)
+ g.box(g.ui,0,62,960,537,Color("080d244f"))
+ g.skin.mist(Rect2(0,450,960,149),Color("0a0c1800"),Color("0a0c18fb"))
+ for i in 6:rail94(i,DOCK94[i][0],DOCK94[i][1])
+ var info="选择房间进入，点空间核管理生产"
  for i in 6:
-  var row=int(i/2)
-  var side=-1 if i%2==0 else 1
-  var x=480+side*(269 if row==1 else 247)-169
-  var y=146+148*row
+  var x=DOCK94[i][0]
+  var y=DOCK94[i][1]
   var r=Rect2(x,y,338,111)
-  var c=Color(COLORS93[i])
-  var dest=Vector2(x+169-side*172,y+55)
-  var via=Vector2(480+side*42,dest.y)
-  g.ui.draw_polyline(PackedVector2Array([center,via,dest]),Color(c,0.65),2,true)
-  g.skin.gem(via.x,via.y,4,c)
-  var bead=via.lerp(dest,fposmod(t*0.52+i*0.31,1))
-  g.skin.light(bead.x,bead.y,24,24,c,0.84)
-  g.skin.gem(bead.x,bead.y,2,Color.WHITE)
-  var hot=g.hot(r.grow(6))
-  var shell=PackedVector2Array()
-  for pt in [[-10,8],[5,-7],[324,-7],[348,7],[348,104],[332,119],[6,119],[-10,104],[-10,8]]:
-   shell.append(Vector2(x+pt[0],y+pt[1]))
-  g.ui.draw_colored_polygon(shell.slice(0,8),Color("10172c"))
-  g.ui.draw_polyline(shell,c if hot else Color(c,0.74),3 if hot else 1.5,true)
+  var hit=Rect2(x-5,y-4,348,125)
+  var on=g.hot(hit) or g.focus82==g.desk_hits.size()
   render_room(i,r,false)
-  g.skin.mist(Rect2(x,y,338,47),Color("07081afc"),Color("090b1600"))
-  g.ui_type(x+10,y+21,ROOMS[i],15,g.IVORY,true)
-  g.ui_type(x+328,y+21,NAMES[i] if resident(i)>=0 else "外出",13,c,true,1)
-  for k in 3:g.box(g.ui,x+134+k*25,y+113,21,3,c if k<h.rooms[i].level else g.IRON)
-  if hot:g.skin.edge(r,c)
-  g.bind_hit(r.grow(6),enter.bind(i))
- g.skin.light(480,350,216,240,cyan,0.42)
- for j in 2:
-  var angle=t*0.45*(1 if j else -1)
-  g.ui.draw_arc(center,72+j*9,angle,angle+4.5,72,Color(cyan,0.62),1.4,true)
- g.stamp83(g.ui,cores[tier],406,275+4*sin(t*1.9),148,148)
- g.skin.pad(Rect2(412,438,136,32),Color("091424ec"),Color("579aac"),16)
- g.ui_type(480,460,"空间核  ·  %02d"%(tier+1),15,cyan,true,0.5)
- g.bind_hit(Rect2(405,275,150,197),view.bind(3),"扩建房间可改变核心外观  ·  点击管理生产")
-
+  shell97(i,x,y,on)
+  if on:
+   var who=NAMES[i]+"在家" if resident(i)>=0 else ("随车工作" if i==3 else "暂未入住")
+   info="%s     %s     %d 级"%[ROOMS[i],who,h.rooms[i].level]
+  g.bind_hit(hit,enter.bind(i))
+ var nucleus=Rect2(424,270,112,116)
+ var focus=g.hot(nucleus) or g.focus82==g.desk_hits.size()
+ if focus:
+  info="空间核   %d 阶      已扩建 %d / 12      管理生产"%[tier+1,total]
+  g.skin.light(480,328,150,150,g.BRASS,0.25)
+ var dy=0 if g.reduced or g.paused else roundi(2*sin(g.menu_clock*1.4))
+ g.stamp83(g.ui,cores[tier],428,276+dy,104,104)
+ g.bind_hit(nucleus,view.bind(3))
+ g.ui_type(30,579,info,g.BODY94,g.IVORY)
+ g.slab(Rect2(788,554,144,34),view.bind(3),"宠物与生产",false,true,"",g.NOTE94)
 
 var undo93={}
 func preset93():

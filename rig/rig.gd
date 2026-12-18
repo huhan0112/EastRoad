@@ -73,6 +73,7 @@ func trim_part(node:CanvasItem,kind:int,at:Vector2,scale_factor:float,angle:floa
  node.draw_texture_rect(tex,r,false)
  node.draw_set_transform(Vector2.ZERO)
 
+var pitch97=0.0
 var _deployment:=0.0
 var _last_time:=-1.0
 
@@ -234,13 +235,24 @@ func paint(node:CanvasItem, rect:Rect2, route:int, stage:int, equipped:Array, ar
  var ratio=rect.size/Vector2(spec[0][0],spec[0][1])
  var points=[rect.position]
  for i in range(1,spec.size()):
-  points.append((rect.position+Vector2(spec[i][0],spec[i][1])*ratio).round())
+  var local=Vector2(spec[i][0],spec[i][1])*ratio
+  local.y+=pitch97*(2.0*local.x/rect.size.x-1.0)*(1.0-local.y/rect.size.y)
+  points.append((rect.position+local).round())
  var k=clampf(rect.size.x/295.0,0.70,1.0 if stage>=6 else 1.2)
  # The upswept racer fairing has very little space below the window sill.
  var panel_k=k*(0.75 if route==2 and stage>=3 else 0.91)
  if equipped[2]:
-  if grades[2]:trim_part(node,2,points[4],k*(0.84 if route==2 else 1.0))
-  else:_panel(node,"armor",points[4],Vector2(17,24),k*(0.84 if route==2 else 1.0))
+  var plate_at:Vector2=points[4]
+  var fit=k*(0.57 if stage<3 else (0.65 if route==2 else 0.76))
+  # A recessed sill under the equipment, shared by all armour grades.
+  var sill=plate_at+Vector2(1,13)*fit
+  _bar(node,sill-Vector2(17*fit,0),sill+Vector2(16*fit,0),fit,5,EDGE)
+  if grades[2]:trim_part(node,2,plate_at,fit)
+  else:_panel(node,"armor",plate_at,Vector2(17,24),fit)
+  for side in [-1,1]:
+   var pin=plate_at+Vector2(11*side,9)*fit
+   node.draw_circle(pin,2.7*fit,INK)
+   node.draw_circle(pin-Vector2(0,0.6),1.45*fit,SILVER)
  if equipped[3]:
   if grades[3]:trim_part(node,3,points[5],panel_k)
   else:_panel(node,"eco",points[5],Vector2(20,15),panel_k)

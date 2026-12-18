@@ -30,8 +30,9 @@ func record(gear):
   r.best=g.Loot.name_of(gear)
   r.grade=gear.grade
   r.kind=gear.kind
-func pick_seconds():
- return (6 if g.s.gold else 3) if g.s.lv<5 else (3 if g.s.gold else (0 if g.s.lv>=8 else 1))
+func pick_seconds(rare=null):
+ var gold=g.s.gold if rare==null else rare
+ return (6 if gold else 3) if g.s.lv<5 else (3 if gold else (0 if g.s.lv>=8 else 1))
 func max_guard():return minf(g.hpmax()*0.4,20+(g.s.lv-1)*4)
 func plan_threat():
  g.s.journey.next_threat=g.s.d+randf_range(0.42,0.76)*(1.035 if g.s.k==2 else 1.0)
@@ -51,7 +52,7 @@ func expose(kind):
  d.sick=kind
  d.sick_time=0.0
  g.say("驾驶员出现"+SICK[kind]+"，按 J 治疗")
-func tick(dt,dist):
+func tick(dt,dist,offline=false):
  var s=g.s
  var d=s.journey
  d.wait=maxf(0,d.wait-dt)
@@ -60,13 +61,14 @@ func tick(dt,dist):
  if d.since_hit>=8 and not g.combat():d.guard=minf(max_guard(),d.guard+dt*2)
  d.food=maxf(0,d.food-dist*0.35)
  if d.food<=0:d.driver=maxf(0,d.driver-dt*0.20)
- d.check-=dt
- if d.check<=0:
-  d.check+=120
-  if s.gap<=4 or g.Route.region(s.d)==3:expose(1)
- if d.sick:
-  d.sick_time+=dt
-  if d.sick_time>=180:d.driver=maxf(0,d.driver-dt*(0.05 if d.sick==1 else 0.1))
+ if not offline:
+  d.check-=dt
+  if d.check<=0:
+   d.check+=120
+   if s.gap<=4 or g.Route.region(s.d)==3:expose(1)
+  if d.sick:
+   d.sick_time+=dt
+   if d.sick_time>=180:d.driver=maxf(0,d.driver-dt*(0.05 if d.sick==1 else 0.1))
  if d.refuel>0:
   var transfer=minf(minf(dt,d.refuel)/3.0,minf(d.reserve,12-s.inv[11]))
   d.reserve=maxf(0,d.reserve-transfer)
@@ -143,8 +145,7 @@ func draw():
  var d=s.journey
  var r=d.report
  var sec=maxi(0,int(s.clock-r.time))
- g.skin.frame(Rect2(18,76,924,510))
- g.skin.mist(Rect2(20,78,920,69),Color("412d32a6"),Color("281a2800"))
+ g.box(g.ui,18,76,924,510,g.COAL)
  g.ui_type(40,114,"旅程日志" if not panel else "流派工坊",23,g.IVORY,true)
  g.numeral(193,112,"%02d : %02d : %02d"%[sec/3600,(sec/60)%60,sec%60],17,g.BRASS)
  for i in 2:g.slab(Rect2(650+i*137,87,128,35),switch.bind(i),["旅程报告","流派改装"][i],panel==i,true,"map" if i==0 else "forge",14)
@@ -155,7 +156,9 @@ func draw():
  g.view82.sky(g.ui,g.area82(),sky)
  g.skin.mist(sky,Color("100b18de"),Color("130c1800"),true)
  g.skin.mist(sky,Color("10091800"),Color("170b1bd9"))
- g.ui_type(48,168,"本段里程    /    "+g.SCENES[g.area82()],15,g.IVORY,true)
+ g.profiles.person(g.ui,g.profiles.clean(s.get("driver95",[])),676,142,116)
+ g.bind_hit(Rect2(624,139,104,122),g.profiles.open.bind(1),"编辑驾驶员形象")
+ g.ui_type(48,168,g.SCENES[g.area82()]+"    本段里程",15,g.IVORY,true)
  g.numeral(46,225,"%.2f km"%(s.d-r.km),37,g.IVORY)
  var vehicle=g.art[g.car(s.k,g.stage())]
  var w=minf(257,93*vehicle.get_size().aspect())
@@ -169,7 +172,7 @@ func draw():
   g.ui_type(x,295,["遇敌","击退","开箱","零件净增","核心净增"][j],14,g.ASH)
   g.numeral(x+125,296,("%+d" if j>2 else "%d")%n,20,g.JADE if j>2 else g.IVORY,1)
  g.box(g.ui,38,310,882,1,g.IRON)
- g.section(42,341,409,"驾驶员   /   "+SICK[d.sick])
+ g.ui_type(42,341,"驾驶员    "+SICK[d.sick],16,g.FIRE if warning() else g.IVORY,true)
  for i in 3:
   var y=371+i*32
   var v=[d.driver,d.food,d.guard][i]

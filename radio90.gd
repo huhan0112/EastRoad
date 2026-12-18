@@ -155,8 +155,8 @@ func draw():
  var r=g.s.radio90
  r.new=0
  if r.phase==3 and r.read_at<0:r.read_at=g.s.clock
- g.skin.frame(Rect2(18,76,592,510))
- g.skin.frame(Rect2(621,76,321,510))
+ g.box(g.ui,18,76,592,510,g.COAL)
+ g.box(g.ui,621,76,321,510,Color("19191fee"))
  g.cabin.picture(g.ui,"cargo",5,Rect2(32,84,45,46))
  g.ui_type(84,117,"公路频道",22,g.IVORY,true)
  g.ui_type(235,114,"本地模拟",14,g.JADE)
@@ -175,10 +175,11 @@ func draw():
   var m=r.messages[i+offset]
   var y=139+i*88
   var c=g.BRASS if m[0]=="一路向北" else g.JADE
-  g.skin.pad(Rect2(35,y,555,82),Color("241e28") if i%2==0 else Color("1c1921"),Color("40323c"),6)
+  if i:g.box(g.ui,119,y-3,457,1,g.IRON)
   var id={"一路向北":0,"修车铺老葛":1,"小林":2,"公路广播":3,"你":4}.get(m[0],3)
-  g.skin.pad(Rect2(44,y+10,62,62),g.COAL.lerp(c,0.12),Color(c,0.42),8)
-  g.cabin.picture(g.ui,"friends",id,Rect2(45,y+11,60,61),true)
+  if i==0 and offset==0:g.box(g.ui,34,y+13,2,54,c)
+  if id==4:g.profiles.head(g.ui,g.profiles.clean(g.s.get("driver95",[])),75,y+11,61)
+  else:g.cabin.picture(g.ui,"friends",id,Rect2(45,y+11,60,61),true)
   g.ui_type(119,y+24,m[0],15,c,true)
   g.numeral(573,y+24,"%.2f km    %02d:%02d"%[m[2],int(m[3])/60,int(m[3])%60],14,g.ASH,1)
   var body=str(m[1])
@@ -200,7 +201,7 @@ func draw():
  g.numeral(787,205,"%.1f km"%r.km,15,g.IVORY,0.5)
  g.ui_type(910,205,"信任  %d"%r.trust,14,g.BRASS,true,1)
  var title=["正在搜台","旧桥路况","路牌交换","紧急求援","等待回信","路上重逢","沿途消息","最后一箱水"][r.phase]
- g.ui_type(647,256,title,19,g.IVORY,true)
+ g.ui_type(647,256,title,19,g.FIRE if r.phase==3 else g.IVORY,true)
  if r.phase in [2,3,5,7]:
   g.ui_type(917,256,"剩余 %d 秒"%maxi(0,ceili(r.at-g.s.clock)),14,g.BRASS,false,1)
  var info="继续行驶，留意频道里的新消息。"
@@ -211,7 +212,12 @@ func draw():
   3:
    info="距约定点 %.2f km  ·  现场停车 5 秒"%maxf(0,r.place-g.s.d)
    var can=(r.place-g.s.d)*60/g.velocity()<r.at-g.s.clock and g.s.d<r.place and g.s.journey.kits>0
-   g.slab(Rect2(645,315,271,40),act.bind("commit"),"已承诺赴约" if r.promised else "赴约  ·  1 维修包",true,can and not r.promised)
+   var action="赴约  ·  1 维修包"
+   if r.promised:action="已承诺赴约"
+   elif g.s.d>=r.place:action="已驶过约定点"
+   elif g.s.journey.kits<=0:action="缺少维修包"
+   elif not can:action="预计无法及时抵达"
+   g.slab(Rect2(645,315,271,40),act.bind("commit"),action,true,can and not r.promised)
    g.slab(Rect2(645,362,271,40),act.bind("send"),"远程送出 3 零件",false,g.s.inv[7]>=3)
    g.slab(Rect2(645,409,271,40),act.bind("relay"),"转播坐标")
    g.slab(Rect2(645,456,271,40),act.bind("pass"),"这次无法帮忙")

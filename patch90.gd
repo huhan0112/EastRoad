@@ -8,6 +8,10 @@ var selected=0
 var try_on=false
 var spark_until=0.0
 var spark_slot=-1
+var surfaces97={}
+var materials97={}
+var body97
+var chassis97=-1
 var points=[]
 var kind=0
 func init(game):
@@ -36,7 +40,7 @@ const MOUNTS=[
  [[17,51,12,7],[36,62,10,8],[56,51,13,10]],
  [[16,64,14,14],[30,65,10,10],[55,50,12,9]],
  [[19,48,12,8],[34,56,12,10],[50,72,12,8],[68,48,11,9]],
- [[13,42,17,13],[30,43,15,15],[42,55,9,16],[54,51,13,19],[66,51,10,17]],
+ [[12,43,16,15],[28,43,16,15],[42,54,9,17],[54,54,13,17],[66,54,10,17]],
  [[12,39,15,12],[29,39,16,12],[39,53,8,15],[50,55,11,15],[61,50,9,21],[76,37,11,9]],
  [[10,35,13,11],[26,35,14,11],[39,40,11,14],[50,55,10,14],[61,51,10,19],[74,40,11,10]],
  [[11,39,12,10],[24,39,12,10],[37,39,12,10],[50,49,10,16],[62,49,10,16],[76,38,11,9]],
@@ -61,8 +65,8 @@ const MOUNTS=[
  [[26,38,9,11],[37,56,9,17],[48,59,11,20],[60,59,11,20],[68,53,5,14]],
  [[31,50,9,14],[41,54,9,15],[51,56,10,21],[62,56,10,20],[69,49,4,13],[80,40,9,8]],
  [[31,42,8,10],[40,53,8,14],[49,56,9,18],[59,60,9,18],[68,58,7,15],[81,47,7,6]],
- [[29,57,8,8],[39,63,10,12],[49,65,9,12],[59,65,9,14],[68,66,8,10],[80,58,8,7]],
- [[30,59,8,8],[40,59,9,8],[50,65,9,11],[60,65,9,12],[69,65,8,10],[81,61,9,7]]]
+ [[29,57,8,8],[39,63,10,12],[49,65,9,12],[59,65,9,14],[68,66,8,10],[80,61,8,7]],
+ [[30,59,8,8],[40,59,9,8],[50,65,9,11],[60,67,9,10],[69,65,8,10],[81,64,9,7]]]
 const FEATURES=["通用修补  ·  拦截 22%","斜面钢板  ·  正面拦截 34%","缓冲扑击  ·  后方拦截 42%","隔热拼片  ·  火山区拦截 48%","导电铜网  ·  受击充盾 2 点","交叠甲片  ·  全向拦截 35%"]
 func zones():return MOUNTS[g.s.k*10+g.stage()]
 func give(id:int):
@@ -91,13 +95,21 @@ func paint(node,r,_live):
  var zz=zones()
  var slots=g.s.patch90.slots
  for i in mini(zz.size(),slots.size()):
-  if not slots[i].is_empty():plate(node,rect(r,zz[i]),slots[i])
+  if slots[i].is_empty():continue
+  var q=rect(r,zz[i])
+  if _live:q.position.y+=g.pitch97*(zz[i][0]*0.02-1.0)*(1.0-zz[i][1]*0.01)
+  mounted97(node,q,i,slots[i],false)
+func cancel_preview94():
+ try_on=false
+ g.focus82=-1
 func pick(i):
  selected=i
+ g.focus82=-1
  try_on=false
 func choose(i):
  kind=i
- try_on=true
+ try_on=not g.s.patch90.stock[i].is_empty()
+ g.focus82=-1
 func install():
  ensure()
  var p=g.s.patch90
@@ -110,6 +122,7 @@ func install():
  g.banner("已铆接  ·  "+TITLES[kind])
  g.save_game()
 func take_off():
+ g.focus82=-1
  ensure()
  var p=g.s.patch90
  var a=p.slots[selected]
@@ -128,6 +141,7 @@ func repair():
  g.save_game()
 
 func fill():
+ g.focus82=-1
  try_on=false
  var p=g.s.patch90
  for j in p.slots.size():
@@ -139,6 +153,61 @@ func fill():
    p.slots[j]=[k,p.stock[k].pop_back()]
    break
  g.save_game()
+# Cut the patch against the actual body silhouette at native resolution.
+# Cache by mount and material, never by continuously changing durability.
+func surface97(i,k):
+ var id=g.s.k*10+g.stage()
+ if chassis97!=id:
+  chassis97=id
+  surfaces97.clear()
+  body97=g.rider95.pixels(g.art[g.car(g.s.k,g.stage())])
+ var key=i*6+k
+ if surfaces97.has(key):return surfaces97[key]
+ if not materials97.has(k):materials97[k]=g.rider95.pixels(g.cabin.images.plates[k])
+ var src=materials97[k]
+ var z=zones()[i]
+ var bounds=rect(Rect2(Vector2.ZERO,Vector2(body97.get_size())),z)
+ var w=maxi(2,int(bounds.size.x))
+ var h=maxi(2,int(bounds.size.y))
+ var img=Image.create(w,h,false,Image.FORMAT_RGBA8)
+ var slope=clampf((float(z[0])-46.0)/470.0,-0.065,0.085)
+ for y in h:
+  for x in w:
+   var ax=int(bounds.position.x)+x
+   var ay=int(bounds.position.y)+y
+   if ax<0 or ay<0 or ax>=body97.get_width() or ay>=body97.get_height():continue
+   var paint=body97.get_pixel(ax,ay)
+   if paint.a<0.60:continue
+   var v=(y+0.5)/h
+   var u=((x+0.5)/w-0.5-slope*(v-0.5))/(0.92-0.055*v)+0.5
+   var edge=minf(minf(u,1-u)*w,minf(v,1-v)*h)
+   if edge<0 or (minf(u,1-u)*w+minf(v,1-v)*h)<h*0.17:continue
+   var col=src.get_pixel(clampi(int(u*src.get_width()),0,src.get_width()-1),clampi(int(v*src.get_height()),0,src.get_height()-1))
+   var metal=Color("393442").lerp(col,col.a).lerp(paint,0.32)
+   metal=metal.darkened(clampf(v*0.17+(0.45-paint.v)*0.35,0,0.34))
+   if edge<maxf(1.0,h*0.052):metal=Color("1f1825")
+   elif v<0.12:metal=metal.lightened(0.26)
+   elif v>0.84:metal=metal.darkened(0.38)
+   var bolt=Vector2((minf(u,1-u)-0.15)*w,(minf(v,1-v)-0.23)*h)
+   if bolt.length()<h*0.078:
+    metal=Color("e0bb85") if bolt.y<0 and bolt.length()<h*0.054 else Color("231d26")
+   metal.a=paint.a
+   img.set_pixel(x,y,metal)
+ if g.testing():assert(img.get_used_rect().has_area())
+ img.generate_mipmaps()
+ surfaces97[key]=ImageTexture.create_from_image(img)
+ return surfaces97[key]
+
+func mounted97(node,r,i,a,preview):
+ var k=int(a[0])
+ var tex=surface97(i,k)
+ var wear=clampf(1.0-float(a[1])/LIMIT[k],0,1)
+ var tint=Color.WHITE.darkened(wear*0.44)
+ if preview:tint=Color(1.16,1.10,0.85,0.86)
+ node.draw_texture_rect(tex,Rect2(r.position+Vector2(0,1),r.size),false,Color("241525ab"))
+ node.draw_texture_rect(tex,r,false,tint)
+ damage97(node,r,a,preview,wear)
+
 func plate(node,r,a,preview=false):
  var k=int(a[0])
  var wear=clampf(1.0-float(a[1])/LIMIT[k],0,1)
@@ -150,6 +219,11 @@ func plate(node,r,a,preview=false):
  var edge=Rect2(r.position+Vector2(0,1),r.size)
  node.draw_texture_rect(tex,edge,false,Color("1e121cbd"))
  node.draw_texture_rect(tex,r,false,tint)
+ damage97(node,r,a,preview,wear)
+
+func damage97(node,r,a,preview,wear):
+ var w=r.size.x
+ var h=r.size.y
  if wear>0.35 and not preview:
   var c=r.get_center()
   var pts=PackedVector2Array([c+Vector2(-0.22*w,-h*0.45),c+Vector2(-0.05*w,-h*0.09),c+Vector2(-0.15*w,0.11*h),c+Vector2(0.13*w,0.45*h)])
@@ -170,6 +244,7 @@ func _fasten(i):
   var end=p+direction*(8+phase*(16+j*2))+Vector2(0,24*phase*phase)
   g.ui.draw_line(end-direction*5,end,Color("ffe2a3",1-phase),2)
 func _weld():
+ g.focus82=-1
  try_on=false
  spark_until=g.menu_clock+0.43
  spark_slot=selected
@@ -182,20 +257,19 @@ func draw():
  var empty=current.is_empty()
  var hover=-1
  for i in 6:
-  if g.hot(_target(i)):hover=i
- var sample=kind if hover<0 else hover
+  if g.hot(_target(i)) or g.focus_rect94==_target(i):hover=i
+ var sample=hover if hover>=0 else (kind if try_on or empty else current[0])
  var owned=not p.stock[sample].is_empty()
  var remaining=int(p.stock[sample].max()) if owned else LIMIT[sample]
  var preview=owned and (hover>=0 or try_on)
  var c=Color(TINT[sample])
- g.skin.frame(Rect2(18,76,626,330))
- g.skin.frame(Rect2(656,76,286,330))
+ g.box(g.ui,656,76,286,330,g.COAL)
  g.cabin.panorama(g.ui,"garage",Rect2(21,79,620,324))
  g.skin.mist(Rect2(21,79,620,112),Color("100c1cfa"),Color("100c1c00"))
  g.skin.mist(Rect2(21,304,620,99),Color("100c1c00"),Color("100c1cfa"))
- g.ui_type(40,114,"车身工坊",22,g.IVORY,true)
+ g.ui_type(40,114,g.NAMES[g.s.k*10+g.stage()],20,g.IVORY,true)
  g.ui_type(622,112,"已安装  %d / %d"%[p.slots.size()-p.slots.count([]),p.slots.size()],15,g.BRASS,true,1)
- var tex=g.art[g.car(g.s.k,g.stage())]
+ var tex=g.vehicle95(g.s.k,g.stage())
  var w=minf(569,206*tex.get_size().aspect())
  var h=w/tex.get_size().aspect()
  var r=Rect2(331-w/2,343-h,w,h)
@@ -208,56 +282,69 @@ func draw():
   var hot=g.hot(q.grow(3))
   var active=selected==i
   if active and preview:
-   plate(g.ui,q,[sample,remaining],true)
+   mounted97(g.ui,q,i,[sample,remaining],true)
   elif not p.slots[i].is_empty():
-   plate(g.ui,q,p.slots[i])
+   mounted97(g.ui,q,i,p.slots[i],false)
   else:
-   g.skin.pad(q,Color("181423ba"),Color("d2f0dc9d"),2)
+   if active or hot:g.skin.pad(q,Color("181423ba"),Color("d2f0dc9d"),2)
    var center=q.get_center()
+   g.box(g.ui,center.x-7,center.y-7,14,14,Color("11101acf"))
    g.ui.draw_line(center-Vector2(4,0),center+Vector2(4,0),g.IVORY,2)
    g.ui.draw_line(center-Vector2(0,4),center+Vector2(0,4),g.IVORY,2)
   if active or hot:
    g.skin.edge(q.grow(3),g.BRASS if active else g.IVORY)
    if active:g.skin.gem(q.get_center().x,q.position.y-10,4,g.BRASS)
   _fasten(i)
-  var tip="位置 %02d   ·   "%(i+1)
+  var tip="位置 %d   ·   "%(i+1)
   var a=p.slots[i]
   g.bind_hit(q.grow(3),pick.bind(i),tip+("可安装" if a.is_empty() else TITLES[a[0]]+"  %d / %d"%[a[1],LIMIT[a[0]]]))
- g.ui_type(39,383,"试装中，确认后才消耗库存" if preview else "选择车身位置，悬停下方贴片预览",14,g.BRASS if preview else g.IVORY)
- g.slab(Rect2(471,359,153,32),fill,"填满空位",false,p.slots.has([]),"up",14)
- g.ui_type(677,111,"位置  %02d"%[selected+1],18,g.IVORY,true)
+ var hint="先选车身位置，再选下方贴片"
+ if hover>=0:hint="选择贴片后可确认安装" if owned else "这款贴片已用完"
+ elif try_on:hint="试装中，确认后才消耗库存"
+ g.ui_type(39,383,hint,14,g.BRASS if preview else g.IVORY)
+ var supply=false
+ for pile in p.stock:
+  if not pile.is_empty() and pile.max()>0:supply=true
+ if p.slots.has([]):g.slab(Rect2(471,359,153,32),fill,"填满空位",false,supply,"up",14)
+ g.ui_type(677,111,"位置 %d    "%(selected+1)+("试装" if preview else ("空位" if empty else "已安装")),17,g.IVORY,true)
  g.ui_type(921,111,"零件  ×%d"%g.s.inv[7],14,g.BRASS,true,1)
  g.box(g.ui,676,126,245,1,g.IRON)
- _panel(c,Vector2(730,176))
- plate(g.ui,Rect2(677,144,104,62),[sample,remaining])
- g.ui_type(798,164,TITLES[sample],18,c,true)
- g.ui_type(798,192,"耐久  %d / %d"%[remaining,LIMIT[sample]] if owned else "库存不足",14,g.IVORY)
- g.ui_type(677,234,FEATURES[sample],14,g.ASH)
+ var installed=not empty and hover<0 and not try_on
+ if not empty or hover>=0 or try_on:
+  var amount=current[1] if installed else remaining
+  plate(g.ui,Rect2(677,144,104,62),[sample,amount])
+  g.ui_type(798,164,TITLES[sample],18,c,true)
+  g.ui_type(798,192,"耐久  %d / %d"%[amount,LIMIT[sample]] if installed or owned else "库存不足",14,g.IVORY)
+  g.ui_type(677,234,FEATURES[sample],14,g.ASH)
+ else:
+  g.ui_type(677,172,"尚未安装贴片",18,g.IVORY,true)
+  g.ui_type(677,204,"悬停下方贴片，在车上试装",14,g.ASH)
  g.box(g.ui,676,247,245,1,g.IRON)
- var status="空位" if empty else TITLES[current[0]]+"   %d / %d"%[current[1],LIMIT[current[0]]]
- g.ui_type(677,272,"当前    "+status,14,g.IVORY,true)
  if not empty:
   var life=float(current[1])/LIMIT[current[0]]
-  g.skin.pad(Rect2(677,280,245,4),g.IRON)
+  var status="当前  "+TITLES[current[0]]+"   %d / %d"%[current[1],LIMIT[current[0]]]
+  g.ui_type(677,272,("已损坏" if life<=0 else "剩余耐久 %d%%"%roundi(life*100)) if installed else status,14,g.FIRE if life<=0.35 else g.IVORY,true)
+  g.box(g.ui,677,280,245,4,g.IRON)
   if life>0:g.box(g.ui,677,280,245*life,4,g.JADE if life>0.35 else g.FIRE)
- g.slab(Rect2(675,295,103,34),take_off,"卸下",false,not empty,"",14)
- g.slab(Rect2(787,295,137,34),repair,"修复 · 1 零件",false,not empty and current[1]<LIMIT[current[0]] and g.s.inv[7]>0,"",14)
- var action=("铆接  ·  " if empty else "替换  ·  ")+TITLES[kind]
- if p.stock[kind].is_empty():action="暂无库存  ·  "+TITLES[kind]
- g.slab(Rect2(675,342,249,45),install,action,true,not p.stock[kind].is_empty(),"shield",16,FEATURES[kind])
+  g.slab(Rect2(675,295,103,34),take_off,"卸下",false,true,"",14)
+  if life<1:g.slab(Rect2(787,295,137,34),repair,"修复 · 1 零件",false,g.s.inv[7]>0,"",14)
+ if try_on:
+  g.slab(Rect2(675,342,85,43),cancel_preview94,"取消",false,true,"",14)
+  var action=("铆接 " if empty else "替换 ")+TITLES[kind]
+  g.slab(Rect2(770,342,154,43),install,action,true,not p.stock[kind].is_empty(),"",15,FEATURES[kind])
  for i in 6:
   var cell=_target(i)
   var x=cell.position.x
   var col=Color(TINT[i])
-  var on=kind==i
-  g.skin.pad(cell,g.COAL.lerp(col,0.14 if on else 0.045),g.BRASS if on else (col if hover==i else g.IRON),7)
+  var on=try_on and kind==i
+  g.skin.pad(cell,g.COAL.lerp(col,0.12 if on else 0.025),g.BRASS if on else (col if hover==i else g.IRON),3)
   if on:
    g.skin.edge(cell,g.BRASS)
    g.skin.icon("check",x+20,437,16,g.BRASS)
-  _panel(col,Vector2(x+74,483))
+  if on or hover==i:_panel(col,Vector2(x+74,483))
   g.ui_type(x+134,444,"×%d"%p.stock[i].size(),14,g.IVORY,true,1)
   plate(g.ui,Rect2(x+18,451-(3 if hover==i and not g.reduced else 0),113,67),[i,LIMIT[i]])
-  g.ui_type(x+74,546,TITLES[i],17,col,true,0.5)
-  g.ui_type(x+74,569,FEATURES[i].split("  ·")[0],13,g.ASH,false,0.5)
+  g.ui_type(x+74,546,TITLES[i],16,col if on or hover==i else g.IVORY,true,0.5)
+  g.ui_type(x+74,569,FEATURES[i].split("  ·")[0] if not p.stock[i].is_empty() else "无库存",13,g.ASH,false,0.5)
   g.bind_hit(cell,choose.bind(i))
 

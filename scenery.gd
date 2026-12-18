@@ -9,10 +9,13 @@ var asphalt
 var atelier
 func load_art(name):
  var path="res://assets/"+name+".png"
- if FileAccess.file_exists(path+".import") or not FileAccess.file_exists(path):return load(path)
+ var checking="--verify97" in OS.get_cmdline_user_args()
+ if not FileAccess.file_exists(path) or (not checking and FileAccess.file_exists(path+".import")):return load(path)
  var img=Image.load_from_file(path)
  if name.begins_with("series/") and img.get_width()<1000:img.generate_mipmaps()
- return ImageTexture.create_from_image(img)
+ var tex=ImageTexture.create_from_image(img)
+ if checking:tex.set_meta("check_source97",path)
+ return tex
 func init(sunset):
  sheets=[sunset,load_art("ridge"),load_art("valley"),load_art("series/stops"),load_art("series/land1"),load_art("series/land2")]
  asphalt=load_art("asphalt")
@@ -30,9 +33,9 @@ func plinth(node,r,rare):
 func road(node,area,scroll,ms,quiet,pen):
  var band=1 if area in [3,13] else (2 if area in [5,6,11,15] else 0)
  var drift=0.5 if area in [6,7,8,9] else 0.5+0.46*sin(scroll*0.00016)
- sky(node,area,Rect2(-12,37,1224,275),drift)
+ sky(node,area,Rect2(-12,37,1224,220),drift)
  var tint=Color(LIGHT[area])
- pen.mist(Rect2(-12,175,1224,139),Color("100c2100"),Color("190e255e"))
+ pen.mist(Rect2(-12,150,1224,98),Color("100c2100"),Color("190e255e"))
  if area in [0,1,2,5]:
   var shade=Color("261a2dbf")
   var slide=round(fposmod(scroll*0.38,732.0))
@@ -43,13 +46,17 @@ func road(node,area,scroll,ms,quiet,pen):
     for a in 15:curve.append(Vector2(round(x-732+a*732.0/14.0),round(189+wire+30*sin(PI*a/14.0))))
     node.draw_polyline(curve,shade,1.2,true)
    if x< -28 or x>1228:continue
-   node.draw_rect(Rect2(x-4,177,8,137),shade)
-   node.draw_rect(Rect2(x+3,178,1,121),Color(tint,0.62))
+   node.draw_rect(Rect2(x-4,177,8,72),shade)
+   node.draw_rect(Rect2(x+3,178,1,70),Color(tint,0.62))
    for n in 2:
     node.draw_rect(Rect2(x-22,190+n*10,46,4),shade)
     for k in [-18,18]:node.draw_rect(Rect2(x+k,185+n*10,3,6),shade)
    node.draw_line(Vector2(x,218),Vector2(x-19,201),shade,2)
  if not quiet:
+  if area in [5,11,15]:
+   for i in 61:
+    var drop=Vector2(fposmod(i*193-ms*109-scroll*0.21,1230)-12,46+fposmod(i*79+ms*(306+i%7*19),349))
+    node.draw_line(drop,drop+Vector2(-4,10),Color("c3e5ff44"),1)
   for j in (48 if area in [3,13] else 19):
    var x=round(fposmod(199*j-scroll*0.20+16*sin(j+ms),1220)-10)
    var y=round(48+fposmod(59*j+ms*(28+j%19 if area in [3,13] else -12-j%8),265))
@@ -64,8 +71,11 @@ func road(node,area,scroll,ms,quiet,pen):
  for j in 4:
   var x=x0+j*width
   if x>1210 or x+width< -10:continue
-  node.draw_texture_rect_region(asphalt,Rect2(x,303,-width if j%2 else width,125),clip,Color(PAVEMENT[area]))
- pen.mist(Rect2(-10,302,1220,114),Color("180e2515"),Color("150b2245"))
+  var span=-width if j%2 else width
+  var edge=clip.position.y
+  node.draw_texture_rect_region(asphalt,Rect2(x,248,span,106),Rect2(7,edge,1522,220),Color(PAVEMENT[area]))
+  node.draw_texture_rect_region(asphalt,Rect2(x,354,span,98),Rect2(7,edge+220,1522,111),Color(PAVEMENT[area]))
+ pen.mist(Rect2(-10,243,1220,210),Color("180e2515"),Color("150b2245"))
  if area==5 or area==6:
   pen.light(321,283,680,98,tint,0.15)
 func lamps(node,area,r,pen):

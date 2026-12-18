@@ -47,5 +47,5 @@ static func advance(d):
  var result=r.queue.pop_front()
  d.n+=1
  r.queue.append(pick(r,d.n+2))
- r.next=[0.08,0.26,0.78,1.55,2.35][d.n] if d.n<5 else d.d+randf_range(0.72,1.05)
+ r.next=[0.08,0.26,0.78,1.55,2.35][d.n]+d.get("offline_km96",0.0) if d.n<5 else d.d+randf_range(0.72,1.05)
  return result

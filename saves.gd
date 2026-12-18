@@ -1,10 +1,18 @@
 extends RefCounted
+static func future(path):
+ if not FileAccess.file_exists(path):return false
+ var reader=JSON.new()
+ if reader.parse(FileAccess.get_file_as_string(path))!=OK:return false
+ var obj=reader.data
+ return obj is Dictionary and typeof(obj.get("version",0)) in [TYPE_INT,TYPE_FLOAT] and obj.get("version",0)>5
+
 static func read(path):
  if not FileAccess.file_exists(path):return {}
  var parser=JSON.new()
  if parser.parse(FileAccess.get_file_as_string(path))!=OK:return {}
  var d=parser.data
  if not d is Dictionary:return {}
+ if typeof(d.get("version",0)) not in [TYPE_INT,TYPE_FLOAT] or d.get("version",0)>5:return {}
  if d.get("empty",false)==true:return {"empty":true}
  for k in ["lv","k","d","gap","clock","n","hp","friend","crew","today","left"]:
   if typeof(d.get(k)) not in [TYPE_INT,TYPE_FLOAT]:return {}
@@ -45,6 +53,22 @@ static func read(path):
   for m in r.messages:
    if not m is Array or m.size()!=4 or not m[1] is String:return {}
   if not d.home90.has("tier"):return {}
+ for key in ["offline_km96","progress96","passes96","away95"]:
+  if typeof(d.get(key,0)) not in [TYPE_INT,TYPE_FLOAT] or d.get(key,0)<0:return {}
+ if typeof(d.get("sync96",false))!=TYPE_BOOL:return {}
+ if not d.get("pending96",[]) is Array:return {}
+ for tag in d.get("pending96",[]):
+  if typeof(tag) not in [TYPE_INT,TYPE_FLOAT] or tag!=int(tag) or int(tag) not in [0,1,2]:return {}
+ if not d.get("logs97",[]) is Array or d.get("logs97",[]).size()>5:return {}
+ for log_entry in d.get("logs97",[]):
+  if not log_entry is Dictionary or not log_entry.get("date") is String or not log_entry.get("reason") is String:return {}
+  for key in ["away","elapsed","km","from_km","to_km","fuel","end_energy","transfer","start_gap","end_gap","common","rare"]:
+   if typeof(log_entry.get(key)) not in [TYPE_INT,TYPE_FLOAT]:return {}
+ if d.has("report96"):
+  var summary=d.report96
+  if not summary is Dictionary or not summary.get("reason") is String:return {}
+  for key in ["elapsed","km","fuel","fog"]:
+   if typeof(summary.get(key)) not in [TYPE_INT,TYPE_FLOAT]:return {}
  if d.has("policy"):
   if not d.policy is Dictionary:return {}
   for k in ["pilot","chest","scrap","repair"]:
@@ -81,14 +105,17 @@ static func read(path):
    if typeof(d.route.get(k)) not in [TYPE_FLOAT,TYPE_INT]:return {}
  return d
 static func write(path,d):
+ if future(path):return false
  var raw=JSON.stringify(d if not d.is_empty() else {"empty":true,"version":5})
  if FileAccess.file_exists(path) and FileAccess.get_file_as_string(path)==raw:return true
  var temp=path+".tmp"
  var f=FileAccess.open(temp,FileAccess.WRITE)
  if not f:return false
- f.store_string(raw)
+ var written=f.store_string(raw)
  f.flush()
+ var err=f.get_error()
  f.close()
+ if not written or err!=OK:return false
  if read(temp).is_empty():return false
  var dir=DirAccess.open(path.get_base_dir())
  var name=path.get_file()
