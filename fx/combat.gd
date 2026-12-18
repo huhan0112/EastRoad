@@ -49,6 +49,7 @@ func _ready() -> void:
    samples[key] = AudioStreamWAV.load_from_file(path)
  for i in 8:
   var voice := AudioStreamPlayer.new()
+  voice.bus = &"SFX"
   voice.volume_db = -6.0
   add_child(voice)
   voices.append(voice)

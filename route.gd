@@ -13,9 +13,18 @@ static func seed_route(d):
  for k in ["fuel","box","battle","gate","gold"]:r[k]=int(r[k])
  if r.queue.is_empty():
   for j in 3:r.queue.append(pick(r,d.n+j))
+const FIRST=["箱","雾犬","站","入口","阿遥","金箱","军火商","岔路"]
+const FIRST_KM=[0.08,0.26,0.48,0.82,1.32,1.81,2.18,2.63]
+static func east_route():
+ var r={"next":0.08,"fuel":0,"box":0,"battle":0,"gate":0,"recent":"","gold":0,"queue":[],"east":true}
+ for i in 3:r.queue.append(pick(r,i))
+ return r
+
 static func pick(r,n):
  var tag=""
- if n<5:tag=["箱","雾犬","站","阿遥","金箱"][n]
+ if r.get("east",false) and n<FIRST.size():tag=FIRST[n]
+ elif r.get("east",false) and n>8 and (n-7)%6==0 and r.fuel<5 and r.box<3 and r.gate<9:tag="岔路"
+ elif n<5:tag=["箱","雾犬","站","阿遥","金箱"][n]
  elif n==8:tag="军火商"
  elif n==12:tag="入口"
  elif r.fuel>=6:tag="站"
@@ -35,17 +44,34 @@ static func pick(r,n):
     tag=key
     break
  if tag=="箱" and r.gold>=10:tag="金箱"
+ account(r,tag)
+ if tag=="岔路":
+  r.before_fork=[r.fuel,r.box,r.battle,r.gate,r.gold]
+ return tag
+
+static func account(r,tag):
  r.fuel=0 if tag=="站" else r.fuel+1
  r.box=0 if tag in ["箱","金箱"] else r.box+1
  r.gate=0 if tag=="入口" else r.gate+1
  r.battle=r.battle+1 if tag in ["雾犬","野猪"] else 0
  r.gold=0 if tag=="金箱" else r.gold+1
  r.recent=tag
- return tag
+
+static func branch(s,risky):
+ var r=s.route
+ if r.has("before_fork"):
+  var keys=["fuel","box","battle","gate","gold"]
+  for i in 5:r[keys[i]]=int(r.before_fork[i])
+  r.erase("before_fork")
+ r.queue=["雾犬","金箱"] if risky else ["箱","站"]
+ for tag in r.queue:account(r,tag)
+ r.queue.append(pick(r,s.n+2))
 static func advance(d):
  var r=d.route
  var result=r.queue.pop_front()
  d.n+=1
  r.queue.append(pick(r,d.n+2))
  r.next=[0.08,0.26,0.78,1.55,2.35][d.n]+d.get("offline_km96",0.0) if d.n<5 else d.d+randf_range(0.72,1.05)
+ if r.get("east",false) and d.n<FIRST_KM.size():
+  r.next=maxf(d.d+0.09,FIRST_KM[d.n]+d.get("offline_km96",0.0))
  return result

@@ -100,10 +100,81 @@ static func read(path):
   if not d.route is Dictionary or not d.route.get("queue") is Array:return {}
   if d.route.queue.size()!=3 or not d.route.has("recent"):return {}
   for tag in d.route.queue:
-   if tag not in ["箱","金箱","站","雾犬","野猪","军火商","阿遥","入口"]:return {}
+   if tag not in ["箱","金箱","站","雾犬","野猪","军火商","阿遥","入口","岔路"]:return {}
   for k in ["next","fuel","box","battle","gate","gold"]:
    if typeof(d.route.get(k)) not in [TYPE_FLOAT,TYPE_INT]:return {}
+ if not valid98(d):return {}
  return d
+
+static func number98(value,hi=1000000000):
+ return typeof(value) in [TYPE_FLOAT,TYPE_INT] and value>=0 and value<=hi
+
+static func valid98(d):
+ if not d.has("east98"):return d.get("event","") not in ["岔路","战报","改装"]
+ var a=d.east98
+ if not a is Dictionary:return false
+ for key in ["hard","hunt","flashed","intel"]:
+  if typeof(a.get(key))!=TYPE_BOOL:return false
+ if not a.get("route") is String:return false
+ if a.has("break_until") and not number98(a.break_until):return false
+ if a.has("roadside"):
+  var road=a.roadside
+  if not road is Array or road.size()!=3:return false
+  if typeof(road[0]) not in [TYPE_FLOAT,TYPE_INT] or road[0]< -0.05 or road[0]>1:return false
+  if not number98(road[1],5) or int(road[1])!=road[1]:return false
+  if not number98(road[2],2) or int(road[2])!=road[2]:return false
+ if a.has("rigs"):
+  if not a.rigs is Array or a.rigs.size()!=3:return false
+  for rank in a.rigs:
+   if not number98(rank,2) or int(rank)!=rank:return false
+ if a.has("tunes"):
+  if not a.tunes is Array or a.tunes.size()!=3:return false
+  for part in a.tunes:
+   if typeof(part) not in [TYPE_FLOAT,TYPE_INT] or part< -1 or part>1 or int(part)!=part:return false
+ if d.event=="改装" and not int(d.lv) in [1,3,6]:return false
+ if d.route.has("before_fork"):
+  if not d.route.before_fork is Array or d.route.before_fork.size()!=5:return false
+  for v in d.route.before_fork:
+   if not number98(v):return false
+ for key in ["wave","counters","cool","branch"]:
+  if not number98(a.get(key)):return false
+ for key in ["clears","best","stars"]:
+  if not a.get(key) is Array or a[key].size()!=3:return false
+  for v in a[key]:
+   if not number98(v):return false
+ if typeof(a.get("active")) not in [TYPE_FLOAT,TYPE_INT] or a.active< -1 or a.active>2 or int(a.active)!=a.active:return false
+ if a.active>=0:
+  if d.event!="学校" or not number98(a.get("started")) or a.wave>=a.active+2:return false
+  for key in ["fire","machine","age","enemy","attack","top_hp"]:
+   if typeof(d.get(key)) not in [TYPE_FLOAT,TYPE_INT]:return false
+ if not a.get("report") is Dictionary:return false
+ if d.event=="战报":
+  var r=a.report
+  if not number98(r.get("id"),2) or not r.get("item") is String:return false
+  if r.has("uid") and not number98(r.uid):return false
+  if r.has("finale") and typeof(r.finale)!=TYPE_BOOL:return false
+  for key in ["first","saved","elite"]:
+   if typeof(r.get(key))!=TYPE_BOOL:return false
+  for key in ["parts","cores","kills","time","parry","bullets"]:
+   if not number98(r.get(key)):return false
+ if not d.get("home90") is Dictionary or not d.home90.get("post98") is Dictionary:return false
+ var post=d.home90.post98
+ if typeof(post.get("legacy"))!=TYPE_BOOL or not number98(post.get("collected")):return false
+ for key in ["open","job","xp","work","store","boost"]:
+  if not post.get(key) is Array or post[key].size()!=6:return false
+ var counts=[0,0,0,0,0,0]
+ for k in 6:
+  if typeof(post.open[k])!=TYPE_BOOL:return false
+  for key in ["xp","work","store","boost"]:
+   if not number98(post[key][k],1000):return false
+  var job=post.job[k]
+  if typeof(job) not in [TYPE_FLOAT,TYPE_INT] or int(job)!=job or job< -1 or job>5:return false
+  if post.open[k]!=(job>=0):return false
+  if job>=0:
+   if not post.open[int(job)]:return false
+   counts[int(job)]+=1
+   if counts[int(job)]>2:return false
+ return true
 static func write(path,d):
  if future(path):return false
  var raw=JSON.stringify(d if not d.is_empty() else {"empty":true,"version":5})
@@ -124,4 +195,3 @@ static func write(path,d):
   if dir.copy(path,path+".bak.tmp")!=OK:return false
   if dir.rename(name+".bak.tmp",name+".bak")!=OK:return false
  return dir.rename(name+".tmp",name)==OK
-

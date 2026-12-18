@@ -30,10 +30,12 @@ func sky(node,area,r,center=0.5,modulate=Color.WHITE):
 func plinth(node,r,rare):
  var src=Rect2(772 if rare else 4,6,760,1010)
  node.draw_texture_rect_region(atelier,r,src,Color("efdeda"))
-func road(node,area,scroll,ms,quiet,pen):
+func road(node,area,scroll,ms,quiet,pen,detour=null):
  var band=1 if area in [3,13] else (2 if area in [5,6,11,15] else 0)
  var drift=0.5 if area in [6,7,8,9] else 0.5+0.46*sin(scroll*0.00016)
- sky(node,area,Rect2(-12,37,1224,220),drift)
+ if detour!=null:
+  node.draw_texture_rect_region(detour,Rect2(-12,37,1224,220),Rect2(roundi(212*drift),310,1324,238))
+ else:sky(node,area,Rect2(-12,37,1224,220),drift)
  var tint=Color(LIGHT[area])
  pen.mist(Rect2(-12,150,1224,98),Color("100c2100"),Color("190e255e"))
  if area in [0,1,2,5]:

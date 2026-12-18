@@ -112,6 +112,7 @@ func prepare_sound():
  sample.mix_rate=hz
  sample.data=pcm
  sound.stream=sample
+ sound.bus=&"UI"
  sound.volume_db=-13.0
  ui.add_child(sound)
 func tick(nav):

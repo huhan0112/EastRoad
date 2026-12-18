@@ -124,6 +124,7 @@ func tick(dt):
      if r.trade:post("一路向北","胶撑住了，车刚修完。又见面啦！")
      else:post("一路向北","借老葛的电台报个平安。我和扳手弃车搭了顺风车，刚到下一站。")
    r.met=true
+   if g.s.home90.has("post98"):g.east.camp.recruit(2)
    r.km=g.s.d
    r.offer=not g.s.home90.wrench
    if r.offer:post("一路向北","之后我要跑一段危险的山路。你愿意收养扳手吗？我会一直在频道里。")
@@ -223,7 +224,10 @@ func draw():
    g.slab(Rect2(645,456,271,40),act.bind("pass"),"这次无法帮忙")
   5:g.slab(Rect2(645,318,271,43),act.bind("share"),"回应车灯  ·  同行",true)
   7:g.slab(Rect2(645,318,271,43),act.bind("water"),"帮忙换滤芯  ·  2 零件",true,g.s.inv[7]>=2)
- if r.phase in [0,1,2,4,6] and not r.met:
+ if r.phase==1 and g.s.has("east98"):
+  var flashed=g.s.east98.flashed
+  g.slab(Rect2(645,318,271,43),g.east.flash_lamps,"车灯已回应" if flashed else "闪两下车灯   ·   信任 +5",true,not flashed)
+ if r.phase in [0,2,4,6] and not r.met:
   if r.phase==2:
    g.skin.light(777,433,167,111,g.BRASS,0.13)
    g.armor_shop.plate(g.ui,Rect2(721,398,118,70),[1,43])

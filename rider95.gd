@@ -39,6 +39,7 @@ const PANTS=["45597a","aa8051","302d37","a54930","555934","d1cabc","394460","693
 var cached={}
 var poses97={}
 var active97=-1
+var pose_car98=-1
 var fabric97
 var identity=[]
 var pieces=[]
@@ -111,8 +112,12 @@ func pose97(g,brake):
 func texture(profiles,base,index,look,pose=0):
  prepare(profiles,look)
  if pose==0 and cached.has(index):return cached[index]
- if active97!=index:
+ # Drawing a static next-level preview must not free the live driver's pose
+ # while its draw command is still waiting for the renderer.
+ if pose!=0 and pose_car98!=index:
   poses97.clear()
+  pose_car98=index
+ if active97!=index:
   active97=index
   fabric97=null
  if poses97.has(pose):return poses97[pose]

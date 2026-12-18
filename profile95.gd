@@ -1,7 +1,8 @@
 extends RefCounted
 # Each slot owns its own rotating autosave. Checkpoints never generate offline time.
-const FILES=["user://road-v5.json","user://road-profile-2.json","user://road-profile-3.json"]
-const INDEX="user://eastroad-profile.cfg"
+var trial="--east-trial" in OS.get_cmdline_user_args()
+var FILES=["user://road-v5.json","user://road-profile-2.json","user://road-profile-3.json"]
+var INDEX="user://eastroad-profile.cfg"
 const OFFLINE=preload("res://offline96.gd")
 # Legacy credits earned before 0.9.6 only.
 const LIMIT=28800
@@ -24,8 +25,15 @@ var art=[]
 var dice=RandomNumberGenerator.new()
 var return_to_game=false
 
+func sound_path():
+ return "user://trial98-sound.ini" if trial else "user://sound.ini"
+
 func init(game):
  g=game
+ if trial:
+  for i in 3:FILES[i]="user://trial98-profile-%d.json"%(i+1)
+  INDEX="user://trial98-profile.cfg"
+  g.SAVE=FILES[slot]
  dice.randomize()
  for family in ["hair","head","mood","coat","legs"]:
   art.append(g.view82.load_art("series/driver95/"+family))
@@ -37,7 +45,7 @@ func init(game):
  g.SAVE=FILES[slot]
 
 func checkpoint():
- return "user://road-checkpoint-%d.json"%(slot+1)
+ return ("user://trial98-checkpoint-%d.json" if trial else "user://road-checkpoint-%d.json")%(slot+1)
 
 func clean(value):
  var result=BASIS.duplicate()
@@ -116,7 +124,8 @@ func payout(d):
   d.boxes+=1
   d.inv[6]+=24
   d.inv[12]+=24
-  d.inv[7]+=10 if gold else 4
+  var bell=int(d.get("east98",{}).get("rigs",[0,0,0])[0])
+  d.inv[7]+=(10 if gold else 4)+[0,1,3][bell]
   d.inv[8]+=2 if gold else 1
   d.inv[9]+=1
   if gold or starter or randf()<0.55:d.inv[10]+=1
@@ -287,7 +296,9 @@ func roll():
 
 func draw():
  g.box(g.ui,0,0,960,680,g.COAL)
- g.ui_type(34,46,["旅程档案","驾驶员形象","离线行车记录"][screen],23,g.IVORY,true)
+ g.ui_type(34,46,["试玩档案" if trial else "旅程档案","驾驶员形象","离线行车记录"][screen],23,g.IVORY,true)
+ g.slab(Rect2(513,18,128,38),g.settings.bind(2),"配乐关   N" if g.mixer98.quiet else "配乐开   N",false,true,"",14)
+ g.slab(Rect2(653,18,132,38),g.settings.bind(0),"恢复声音  M" if g.music_off else "全部静音  M",false,true,"",14)
  g.slab(Rect2(799,18,126,38),back,"取消" if screen==1 else "返回",false,true,"left")
  g.box(g.ui,32,70,896,1,g.IRON)
  if screen==1:editor()
