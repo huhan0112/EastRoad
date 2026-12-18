@@ -34,13 +34,14 @@ func intro():
  var now=0.0 if g.reduced else g.menu_clock
  var ui=g.dash
  backdrop(g,0,Rect2(0,0,1200,450),0.56)
+ g.motion.title_sky(now)
  ui.mist(Rect2(0,0,830,450),Color("0c101cfb"),Color("0e0f1b00"),true)
  ui.mist(Rect2(0,291,1200,159),Color("12102000"),Color("090914ed"))
  for j in 20:
   var u=fposmod(now*0.062+j*0.293,1.0)
   g.box(g,545+fposmod(137*j+now*5,642),341-u*197,2,2,Color(AMBER,0.55*sin(u*PI)))
  g.box(g,52,33,44,2,AMBER)
- text(108,39,"E A S T   R O A D     /     0.9.8"+("    独立试玩" if g.profiles.trial else ""),13,AMBER)
+ text(108,39,"E A S T   R O A D     /     0.9.9"+("    独立试玩" if g.profiles.trial else ""),13,AMBER)
  text(46,109,"雾线以东",56,PAPER)
  text(52,151,"“能听见吗？桥断了，学校的钟还在响。”",18,PAPER,0,false)
  text(52,182,"去旧桥小学找老葛，重启东岸的信标。",16,DIM,0,false)
@@ -50,9 +51,7 @@ func intro():
  var x=862
  var pos=Vector2(x-size.x/2,398-size.y)
  g.shadow(g,Vector2(x,396),size.x*0.54,11)
- ui.light(x,386,size.x+120,31,Color("fd9953"),0.22)
- ui.light(x+size.x*0.44,348,198,51,Color("ffde88"),0.31+0.04*sin(now*4))
- g.draw_texture_rect(tex,Rect2(pos,size),false)
+ g.motion.title_car(k,tex,Rect2(pos,size),now)
  for j in 3:
   var a=53+157*j
   var r=Rect2(a,219,144,53)
@@ -160,7 +159,7 @@ func next_title():
 func objective():
  var s=g.s
  var d=e.data()
- if g.mini or g.combat() or s.event in ["战报","岔路","改装"]:return
+ if g.mini or g.combat() or g.choice() or s.event=="箱":return
  if g.menu_clock<e.reveal_until and s.event=="":
   var f=clampf((e.reveal_until-g.menu_clock)*3,0,1)
   g.dash.mist(Rect2(16,65,389,92),Color("12101df5",f),Color("100e1b00"),true)
@@ -169,13 +168,15 @@ func objective():
   text(34,151,g.slot_info(s.k,s.lv),14,SKY)
   return
  var next=next_title()
- var area=Rect2(20,64,307,75)
+ var need=s.lv<10 and not e.ready_upgrade()
+ var area=Rect2(20,64,300,94 if need else 68)
  var on=area.has_point(g.get_local_mouse_position()) and not g.testing()
- g.dash.mist(area,Color("11111df9" if on else "11111de5"),Color("11121c9c"),true)
- g.box(g,20,69,3,60,AMBER)
+ var shade=Color("11111dfb" if on else "11111deb")
+ g.dash.corner(Rect2(0,49,412,139 if need else 108),shade)
+ g.box(g,20,73,2,80 if need else 49,AMBER)
  text(36,91,next[0],18)
  text(36,118,next[1],14,DIM,0,false)
- text(247,91,"工坊  T" if d.stars.min()>0 and d.rigs.min()<2 else "路线  R",14,AMBER)
+ text(237,91,"工坊  T" if d.stars.min()>0 and d.rigs.min()<2 else "路线  R",14,AMBER)
  var direct=not e.armed() and (s.inv[0] or s.inv[1]) and s.event in ["","入口"]
  if d.clears[2]>0 and d.stars.min()>0 and d.rigs.min()<2:
   g.road_hits.push_front([area,e.forge.enter])
@@ -184,74 +185,94 @@ func objective():
  if e.ready_upgrade():
   g.road_btn(20,144,294,39,"升级 Lv.%d   ·   %d 零件 / 1 核心   U"%[s.lv+1,g.COST[s.lv-1]],e.level_up,"up",true,true,15)
  elif s.lv<10:
-  g.dash.mist(Rect2(20,135,281,34),Color("11111df1"),Color("12121d22"),true)
-  text(35,157,"零件 %d/%d     核心 %d/1"%[s.inv[7],g.COST[s.lv-1],s.inv[8]],14,PAPER)
+  text(36,147,"零件 %d/%d     核心 %d/1"%[s.inv[7],g.COST[s.lv-1],s.inv[8]],14,PAPER)
  if s.radio90.phase==1 and not d.flashed and not g.profiles.ready_count():
   g.road_btn(932,62,250,36,"一路向北    /    闪灯回应",e.flash_lamps,"radio",false)
  if s.n<=4 and e.first_east() and s.journey.wait<=0:
   var n=s.route.queue[0]
   var km=maxf(0,s.route.next-s.d)
   var tag={"箱":"补给箱","站":"服务站","雾犬":"雾犬","入口":"旧桥小学","阿遥":"车友"}.get(n,n)
-  g.dash.mist(Rect2(899,343,285,48),Color("100e1b00"),Color("11111df1"),true)
-  text(1164,374,"%s   %.0f m   →"%[tag,km*1000],16,PAPER,1)
+  g.dash.mist(Rect2(893,347,307,66),Color("100e1b00"),Color("11111df1"),true)
+  text(1169,385,"%s   %.0f m   →"%[tag,km*1000],16,PAPER,1)
 
 
-func draw_king(node,id,pos,frame,scale_factor=1.0,light=0.0):
+func draw_king(node,id,pos,frame,scale_factor=1.0,light=0.0,opacity=1.0):
  var size=Vector2(288,204)*scale_factor
  var dest=Rect2((pos-Vector2(144,198)*scale_factor).round(),size)
  var area=Rect2(frame%3*288,int(frame/3)*204,288,204)
- node.draw_texture_rect_region(kings[id],dest,area,Color(1+light,1+light,1+light))
+ node.draw_texture_rect_region(kings[id],dest,area,Color(1+light,1+light,1+light,opacity))
 
 func enemy(pos,state,phase):
  var i=e.dead_boss if state=="dead" else e.data().active
  var frame=0
  match state:
-  "run":frame=int(phase*2.0)%2
+  "run":
+   var step=phase if g.s.age<0.9 else fposmod(g.t*1.46,1.0)
+   frame=0 if g.reduced or step<0.59 else 1
+   if not g.reduced:pos.y-=roundf((3.5 if i==1 else 5.5)*pow(sin(step*PI),2))
   "windup":frame=2
   "strike":frame=3
   "hurt":frame=4
   "dead":frame=5
- draw_king(g,i,pos,frame,0.92 if i==0 else 1.0,0.68 if g.beast_flash>0 and not g.reduced else 0.0)
+ var alpha=1.0-smoothstep(0.58,0.99,phase) if state=="dead" and not g.reduced else 1.0
+ var glow=0.58*clampf(g.beast_flash/0.10,0,1) if not g.reduced else 0.0
+ draw_king(g,i,pos,frame,0.92 if i==0 else 1.0,glow,alpha)
+ if g.reduced or state=="dead":return
+ if i==1 and state in ["windup","run"]:
+  var light=pos+Vector2(-34,-128) if state=="windup" else pos+Vector2(-35,-141)
+  g.dash.light(light.x,light.y,43,39,Color("ff3e19"),0.41+0.33*sin(g.t*11))
+ if i==2:
+  var c=pos+Vector2(19,-91) if state!="windup" else pos+Vector2(7,-64)
+  g.dash.light(c.x,c.y,92,88,Color("5cf3ff"),0.12+0.07*sin(g.t*6.5))
 
 func battle():
  var s=g.s
  var d=e.data()
  if e.live():
   var i=d.active
-  g.dash.mist(Rect2(0,49,511,118),Color("0d111df2"),Color("0c0d1300"),true)
-  text(28,85,e.PLACES[i]+"    /    "+("深雾" if d.hard else "清剿"),18,AMBER)
-  text(28,120,"%02d / %02d   %s"%[d.wave+1,e.waves(),e.BOSS[i] if e.boss() else "巡游雾犬"],21)
-  for j in e.waves():g.box(g,28+62*j,135,56,4,SKY if j<d.wave else (AMBER if j==d.wave else RULE))
-  g.dash.mist(Rect2(899,49,301,85),Color("15132200"),Color("151322fa"),true)
-  text(1172,90,"剩余 %d 秒"%ceili(s.left),20,g.FIRE if s.left<10 else PAPER,1)
-  text(1172,117,"黑雾 %.2f km/min"%g.fog_speed(),14,DIM,1)
+  var name=e.BOSS[i] if e.boss() else "巡游雾犬"
+  var dark=Color("100e1af4")
+  g.dash.corner(Rect2(0,49,409,117),dark)
+  text(26,77,e.PLACES[i]+("  ·  深雾" if d.hard else "")+"     %d / %d"%[d.wave+1,e.waves()],15,AMBER)
+  text(26,109,name,21)
+  text(257,108,"%d / %d"%[maxi(0,ceili(s.enemy)),ceili(s.top_hp)],15,PAPER,1)
+  g.box(g,27,122,230,5,Color("1e1921"))
+  var health=clampf(s.enemy/s.top_hp,0.0,1.0)
+  if not g.reduced:g.box(g,27,122,230*maxf(health,g.motion.health),5,PAPER)
+  g.box(g,27,122,230*health,5,Color("fa7759") if not e.armored() else AMBER)
+  for j in range(1,4):g.box(g,27+roundf(230*j/4.0),122,1,5,Color("21182a82"))
+  g.dash.corner(Rect2(964,49,236,76),dark,true)
+  g.dash.icon("clock",1081,80,18,DIM)
+  text(1176,88,"%d 秒"%ceili(s.left),22,g.FIRE if s.left<10 else PAPER,1)
  if g.mini:return
- var action=e.CHARGE[d.active] if e.boss() else ("冲撞" if s.event=="野猪" else "扑击")
  var active=s.attack<=1.05 and s.attack>0 and d.cool<=0
- var label="反制"+action+"   E" if active else ("充能 %.1f s"%d.cool if d.cool>0 else "脉冲   E")
- var c=SKY if active else AMBER
- g.dash.pad(Rect2(950,279,232,113),NIGHT,SKY if active else RULE,6)
- g.road_btn(962,332,208,44,label,e.counter,"",active,d.cool<=0 and not g.paused,17)
- var tip="现在反制！  护盾 +5" if active else action+"前 1 秒反制"
+ var cd=d.cool>0
+ var label="反制   E" if active else ("充能 %.1f 秒"%d.cool if cd else "脉冲   E")
+ var tip="敌人扑击前按 E"
+ var front=s.event=="野猪"
+ if front:tip="冲撞前按 E"
  if e.boss():
-  if d.active==0:tip="打断嗜血！   E" if active else "撕咬命中会回血"
-  if d.active==1:tip="现在破甲！   E" if active else ("冲撞前反制破甲" if e.armored() else "装甲破损   %.1f s"%(d.break_until-s.clock))
-  if d.active==2:tip="反射落雷！   E" if active else "反制可弹回落雷"
- text(966,303,tip,15,c)
- if e.boss() and d.active==2 and s.attack<=1.05:
-  var target=Vector2(g.cx,276)
-  g.dash.light(g.cx,302,280,202,SKY,0.18)
-  if not g.reduced and s.attack<=0.46:
-   var x0=g.foe_pos()+Vector2(46,-136)
-   var pts=PackedVector2Array([x0])
-   for j in range(1,15):
-    var offset=10*sin(j*3.5+floor(g.t*14)*1.8)
-    pts.append(x0.lerp(target,j/15.0)+Vector2(0,offset-53*sin(j/15.0*PI)))
-   pts.append(target)
-   g.draw_polyline(pts,Color("4af6ff62"),7.0)
-   g.draw_polyline(pts,Color("e6fdff"),2.0)
- g.meter(965,315,202,1-clampf(s.attack/3.9,0,1),c)
- if e.pulse_time>g.t and not g.reduced:
+  label=["打断撕咬   E","击破重甲   E","反射落雷   E"][d.active] if active else label
+  tip=["撕咬命中会回血","冲撞前反制可破甲","落雷会干扰射击"][d.active]
+  if d.active==1 and not e.armored():tip="破甲剩余 %.1f 秒"%maxf(0,d.break_until-s.clock)
+ if active:tip="反制成功可恢复 5 护盾"
+ var x=992
+ var y=79 if front else 318
+ var area=Rect2(x,y+17,184,45)
+ var hot=area.has_point(g.get_local_mouse_position()) and not g.testing()
+ var c=SKY if active else (DIM if cd else AMBER)
+ g.dash.mist(Rect2(x-61,y-26,269,106),Color("11101c00"),Color("100f1dfa"),true)
+ if active and not g.reduced:g.dash.light(x+92,y+38,289,112,SKY,0.44+0.13*sin(15*g.t))
+ text(x+92,y,tip,14,c,0.5)
+ var fill=SKY if active else (Color("191721f1") if not hot or cd else Color("352a2a"))
+ g.dash.pad(area,fill,c if not cd else RULE,5)
+ text(x+92,y+46,label,17,g.COAL if active else (DIM if cd else PAPER),0.5)
+ var f=clampf(1.0-(s.attack-1.05)/2.85,0,1)
+ if active:f=clampf(s.attack/1.05,0,1)
+ elif cd:f=clampf(1.0-d.cool/g.motion.cooldown,0,1)
+ g.box(g,x+3,y+58,178*f,2,Color("21545a") if active else c)
+ if not cd and not g.paused:g.road_hits.push_front([area,e.counter])
+ if e.pulse_time>g.t and not g.reduced and g.t-g.motion.parry_at>0.40:
   var p=1.0-(e.pulse_time-g.t)/0.32
   g.draw_arc(Vector2(g.cx,318),46+145*p,PI,TAU,42,Color(e.pulse_color,1-p),3,true)
 

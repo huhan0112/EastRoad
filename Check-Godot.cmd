@@ -7,7 +7,7 @@ exit /b %errorlevel%
 ###POWERSHELL###
 $ErrorActionPreference='Stop'
 $root=Split-Path -LiteralPath $env:ER_CHECK
-$zip=Join-Path $root 'EastRoad-Godot-0.9.8-dev.zip'
+$zip=Join-Path $root 'EastRoad-Godot-0.9.9-dev.zip'
 $session=Join-Path ([IO.Path]::GetTempPath()) ('EastRoad-'+[guid]::NewGuid().ToString('N'))
 $null=New-Item -ItemType Directory -Path $session
 $game=Join-Path $session 'EastRoad'
@@ -32,13 +32,13 @@ if(Test-Path -LiteralPath (Join-Path $source 'assets\series\east98\signal.png'))
         }
     }
 }elseif(Test-Path -LiteralPath $zip){
-    Write-Host '正在解压 0.9.8 检查副本…'
+    Write-Host '正在解压 0.9.9 检查副本…'
     Expand-Archive -LiteralPath $zip -DestinationPath $session
     $engine=Join-Path $session 'Engine\Godot.exe'
-}else{throw '请将检查文件放到 0.9.8 压缩包旁，或完整解压后双击包内的 Check-Godot.cmd。'}
+}else{throw '请将检查文件放到 0.9.9 压缩包旁，或完整解压后双击包内的 Check-Godot.cmd。'}
 $project=Join-Path $game 'project.godot'
-$config=[IO.File]::ReadAllText($project) -replace '(?m)^config/name=.*$', 'config/name="EastRoad-Check-098"'
-if(-not $config.Contains('config/name="EastRoad-Check-098"')){throw '无法隔离测试存档，已停止。'}
+$config=[IO.File]::ReadAllText($project) -replace '(?m)^config/name=.*$', 'config/name="EastRoad-Check-099"'
+if(-not $config.Contains('config/name="EastRoad-Check-099"')){throw '无法隔离测试存档，已停止。'}
 [IO.File]::WriteAllText($project,$config,(New-Object Text.UTF8Encoding($false)))
 Write-Host "检查副本和日志保存在 $session"
 function Invoke-EastRoadCheck([string]$flag,[string]$marker){
@@ -56,6 +56,7 @@ function Invoke-EastRoadCheck([string]$flag,[string]$marker){
     }
     Write-Host "$marker" -ForegroundColor Green
 }
+Invoke-EastRoadCheck 'verify99' 'MOTION99_OK'
 Invoke-EastRoadCheck 'verify98' 'EAST98_OK'
 Invoke-EastRoadCheck 'verify96' 'OFFLINE96_OK'
 Invoke-EastRoadCheck 'verify97' 'VISUAL97_OK'

@@ -5,6 +5,7 @@ var glyphs={}
 var glow:GradientTexture2D
 var brushes={}
 const MARKS={
+ "clock":"M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M12 6V12L16 15",
  "radio":"M6 21L12 7L18 21M8 16H16M4 4Q-1 9 4 14M7 6Q4 9 7 12M17 6Q20 9 17 12M20 4Q25 9 20 14M10 8H14V10H10Z",
  "bag":"M5 10V8Q5 4 9 4H15Q19 4 19 8V10L21 12V20Q21 22 19 22H5Q3 22 3 20V12ZM9 4V2H15V4M5 10H19M8 10V13M16 10V13M7 21V16H17V21",
  "forge":"M3 9L10 2L14 6L13 8L22 17L18 21L9 12L7 13ZM3 18L8 13M13 8L17 4L21 3L20 7L16 11M3 18L6 21L10 17",
@@ -83,6 +84,25 @@ func mist(r,a,b,horizontal=false):
  var pts=PackedVector2Array([r.position,Vector2(r.end.x,r.position.y),r.end,Vector2(r.position.x,r.end.y)])
  var colors=PackedColorArray([a,b,b,a] if horizontal else [a,a,b,b])
  ui.draw_polygon(pts,colors)
+# Fade away from the two occupied edges of the canvas. Keep the centre
+# of the playfield completely clear, even over a bright sunset.
+func corner(r,c,reverse=false):
+ var curve=[1.0,0.89,0.67,0.30,0.0]
+ var bottom=[1.0,0.90,0.72,0.39,0.0]
+ var width=r.size.x*0.25
+ var fall=minf(30,r.size.y*0.34)
+ var y=r.end.y-fall
+ for j in 4:
+  var x=r.position.x+width*j
+  var left=c.a*curve[4-j if reverse else j]
+  var right=c.a*curve[3-j if reverse else j+1]
+  mist(Rect2(x,r.position.y,width,r.size.y-fall),Color(c,left),Color(c,right),true)
+  for n in 4:
+   var p=Vector2(x,y+fall*n/4.0)
+   var d=Vector2(width,fall/4.0)
+   var pts=PackedVector2Array([p,p+Vector2(d.x,0),p+d,p+Vector2(0,d.y)])
+   var cols=PackedColorArray([Color(c,left*bottom[n]),Color(c,right*bottom[n]),Color(c,right*bottom[n+1]),Color(c,left*bottom[n+1])])
+   ui.draw_polygon(pts,cols)
 func frame(r):
  pad(Rect2(r.position+Vector2(0,3),r.size),Color("050509ac"),Color.TRANSPARENT,10)
  pad(r,Color("17171ff5"),Color("68523f"),10)

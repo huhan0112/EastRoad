@@ -123,6 +123,7 @@ func move_worker(who,room):
   toast("这里已有两人，请先调出一人")
   return
  a.job[who]=room
+ g.habitat.transfer(room)
  toast(g.home.NAMES[who]+" 转到"+g.home.ROOMS[room])
  g.save_game()
 
@@ -154,6 +155,7 @@ func collect():
     inv[8]+=qty
     g.s.core=true
    5:inv[10]+=qty
+  g.habitat.gather(i,qty)
   a.store[i]-=n
   a.collected+=n
   receipt.append(("双弹" if i==0 else GOODS[i])+" +%d"%qty)
@@ -212,7 +214,7 @@ func draw_roster():
   g.box(u,24,y,293,60,Color("393139") if on else Color("1e1f28"))
   if on:g.box(u,24,y,3,60,g.BRASS)
   if found:
-   g.stamp83(u,home.people[home.ACTORS[i]],36,y+3,45,54)
+   g.habitat.portrait(u,i,Rect2(32,y+4,51,52))
    g.ui_type(90,y+24,home.NAMES[i]+"   Lv.%d"%level(i),16,g.IVORY,true)
    g.ui_type(90,y+46,JOBS[i]+"  /  "+(SHORT[a.job[i]] if active(i) else "未在舱内"),14,g.ASH)
    if g.hot(r) or on:g.skin.icon("right",292,y+29,18,g.BRASS)
@@ -232,7 +234,7 @@ func draw_roster():
  g.ui_type(356,165,home.NAMES[chosen]+"    /    "+JOBS[chosen],20,g.BRASS,true)
  g.ui_type(356,199,TALENT[chosen],16,g.IVORY)
  g.ui_type(356,241,"Lv.%d    %s    ·    亲密 %d"%( [rank,xp,g.s.home90.rooms[chosen].bond]),14,g.IVORY)
- g.stamp83(u,home.people[home.ACTORS[chosen]],785,137,112,127)
+ g.habitat.worker(chosen,Vector2(837,260),110,g.t,active(chosen))
  for i in 6:
   var x=336+i%2*303
   var y=281+int(i/2)*73

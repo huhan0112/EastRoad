@@ -14,13 +14,12 @@ func _init():
   else:
    sheets.append(ImageTexture.create_from_image(Image.load_from_file(path)))
 
-func paint(node: CanvasItem, kind: int, pos: Vector2, state: String, phase: float, white: float=0.0):
+func paint(node: CanvasItem, kind: int, pos: Vector2, state: String, phase: float, white: float=0.0, opacity: float=1.0):
  var clip: Vector2i = CLIPS.get(state, CLIPS["run"])
  var p := fposmod(phase, 1.0) if state == "run" else clampf(phase, 0.0, 1.0)
  var frame := clip.x + mini(clip.y-1, floori(p*clip.y))
  var area := Rect2(Vector2(frame%8, floori(frame/8.0))*SIZE, SIZE)
  var dest := Rect2(pos.round()-ORIGIN, SIZE)
- node.draw_texture_rect_region(sheets[kind], dest, area)
+ node.draw_texture_rect_region(sheets[kind], dest, area, Color(1,1,1,opacity))
  if white>0.0:
   node.draw_texture_rect_region(sheets[kind+2], dest, area, Color(1,1,1,clampf(white,0.0,1.0)))
-

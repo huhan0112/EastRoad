@@ -181,6 +181,7 @@ func enter(i,elite=false):
  g.save_game()
 
 func begin_wave():
+ g.motion.begin_wave()
  var s=g.s
  var d=data()
  var i=d.active
@@ -234,7 +235,10 @@ func counter():
  if d.cool>0 or s.enemy<=0:return
  var perfect=s.attack<=1.05 and s.attack>0
  var damage=(18+2*s.lv+(35 if build(2,0) else 0)) if perfect else (5+s.lv)
+ var point=g.impact_point()
  if perfect:
+  g.motion.recover(g.foe_pos())
+  g.motion.parry(point,d.active if boss() else -1)
   s.attack=3.9
   g.wind_sound=false
   d.counters+=1
@@ -244,11 +248,11 @@ func counter():
    elif d.active==2:damage+=26
   s.journey.guard=minf(g.trip.max_guard(),s.journey.guard+5)
  d.cool=2.8 if perfect else 3.9
+ g.motion.cooldown=d.cool
  s.enemy-=damage
  g.last_hurt=0.18
  g.beast_flash=0.10
  g.push=35
- var point=g.foe_pos()-Vector2(0,38)
  pulse_time=g.t+0.32
  pulse_color=g.JADE if perfect else g.BRASS
  if not perfect:g.fx.sound("metal")
@@ -264,6 +268,7 @@ func win_wave():
  var s=g.s
  var d=data()
  if not boss():
+  g.motion.after_wave()
   d.wave+=1
   begin_wave()
   g.save_game()

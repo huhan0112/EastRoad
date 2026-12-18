@@ -413,21 +413,34 @@ func render_room(i,r,full):
  var height=r.size.y
  var floor_y=y+height*0.89
  g.ui.draw_texture_rect(layouts[i],r,false)
+ g.habitat.room_light(i,r)
  for lvl in range(1,a.level):
-  var lamp=x+w*(0.22 if lvl==1 else 0.78)
-  g.skin.light(lamp,y+height*0.16,w*0.31,height*0.54,g.BRASS,0.39)
-  if full:g.skin.star(lamp,y+height*0.11,height*0.041,g.BRASS)
- for j in range(2+a.level):
-  var xx=x+w*[0.16,0.49,0.84,0.325,0.665][j]
-  var bounds=Rect2(xx-w*0.078,floor_y-height*0.48,w*0.156,height*0.48)
+  g.habitat.roof(r,lvl)
+ var crowd=g.east.camp.team(i).size()>1 and mode92!=1
+ var bench_open=i>=3 and g.east.forge.level(i-3)>0 and mode92!=1
+ for j in [3,4,0,1,2]:
+  if j>=2+a.level:continue
+  var base=[0.12,0.466,0.90 if bench_open else 0.861,0.24,0.691]
+  if crowd:base[1]=0.411
+  var xx=x+w*base[j]
+  var rear=mode92!=1 and (j>=3 or (j==1 and crowd))
+  var floor_at=floor_y-height*0.188 if rear else floor_y
+  var span=0.108 if rear else 0.155
+  var tall=0.38 if rear else 0.48
+  var bounds=Rect2(xx-w*span*0.5,floor_at-height*tall,w*span,height*tall)
   var item=a.items[j]
   if item>=0:
    var tex=decor[item]
    var scale_factor=minf(bounds.size.x/tex.get_width(),bounds.size.y/tex.get_height())
+   if i>=3 and j==2 and mode92!=1 and g.east.forge.level(i-3)>0:scale_factor*=0.77
    var size=tex.get_size()*scale_factor
-   g.ui.draw_texture_rect(tex,Rect2(Vector2(xx-size.x/2,floor_y-size.y),size),false)
+   if rear:
+    var plank=Rect2(xx-size.x*0.5-4,floor_at,size.x+8,height*0.021)
+    g.ui.draw_rect(plank,Color("281a21"))
+    g.box(g.ui,plank.position.x,floor_at,plank.size.x,maxf(1,height*0.008),Color("c58655"))
+   g.ui.draw_texture_rect(tex,Rect2(Vector2(xx-size.x/2,floor_at-size.y),size),false,Color("d4c7cc") if rear else Color.WHITE)
    if full and mode92==0 and item>=6:
-    var hit=Rect2(xx-size.x/2,floor_y-size.y,size.x,size.y)
+    var hit=Rect2(xx-size.x/2,floor_at-size.y,size.x,size.y)
     g.skin.gem(xx,hit.position.y-8,4,g.BRASS)
     if g.hot(hit):g.skin.edge(hit.grow(2),g.BRASS)
     g.bind_hit(hit,inspect93.bind(item-6),KEEPS[item-6]+"  ·  查看来历")
@@ -437,44 +450,20 @@ func render_room(i,r,full):
    if item<0:g.ui_type(xx,floor_y-53,"＋",25,g.IVORY,true,0.5)
    g.bind_hit(bounds,choose_spot.bind(j),"位置 %d"%(j+1))
  if full and mode92==1:return
- var actor=resident(i)
- var time=0.0 if g.reduced else g.s.clock
- if actor>=0:
-  var cx=x+w*(0.33+(0.032 if full else 0.025)*sin(time*0.14+i*2))
-  var area=Rect2(cx-height*0.185,floor_y-height*0.59,height*0.37,height*0.66)
-  var tex=people[ACTORS[actor]]
-  var size=tex.get_size()*minf(area.size.x/tex.get_width(),area.size.y/tex.get_height())
-  g.shadow(g.ui,Vector2(cx,area.end.y-2),height*0.116,height*0.023)
-  var foot=Vector2(cx-size.x/2,area.end.y-size.y)
-  g.ui.draw_texture_rect(tex,Rect2(foot.round(),size.round()),false)
-  if full and mode92==0:
-   g.bind_hit(area,talk.bind(actor),"和"+NAMES[actor]+"聊聊")
-  if h.has("post98"):
-   var workers=g.east.camp.team(i)
-   if workers.size()>1:
-    var mate=workers[1]
-    var mx=x+w*0.445
-    var other=Rect2(mx-height*0.16,floor_y-height*0.57,height*0.32,height*0.61)
-    g.shadow(g.ui,Vector2(mx,other.end.y-1),height*0.102,height*0.023)
-    g.stamp83(g.ui,people[ACTORS[mate]],other.position.x,other.position.y,other.size.x,other.size.y)
-    if full and mode92==0:g.bind_hit(other,talk.bind(mate),"和"+NAMES[mate]+"聊聊")
- if full and mode92==0:
-  var driver_x=x+w*0.71
-  var tall=height*0.59
-  g.shadow(g.ui,Vector2(driver_x,floor_y+2),tall*0.17,3)
-  g.profiles.person(g.ui,g.profiles.clean(g.s.get("driver95",[])),driver_x,floor_y-tall+2,tall)
+ var time=0.0 if g.reduced else g.t
+ g.habitat.workers_in(i,r,full)
  if i>=3 and g.east.forge.level(i-3)>0:
   var q=i-3
-  var bench=Rect2(x+w*0.83,floor_y-height*0.4,height*0.40,height*0.4)
+  var bench=Rect2(x+w*0.758,floor_y-height*0.293,height*0.287,height*0.293)
   g.skin.light(bench.get_center().x,bench.get_center().y,height*0.5,height*0.43,g.east.forge.HUE[q],0.32)
   g.east.forge.icon(g.ui,q,g.east.forge.level(q),bench)
   if full and mode92==0:g.bind_hit(bench,g.east.forge.enter,g.east.forge.NAMES[q])
  if i in [1,3,4,5]:
-  var target=Rect2(x+w*0.55,floor_y-height*0.33,height*0.42,height*0.36)
+  var target=Rect2(x+w*0.532,floor_y-height*0.326,height*0.371,height*0.348)
   g.cabin.picture(g.ui,"machines" if i in [1,4] else "cargo",[0,2,0,3,0,1][i],target,true)
   if full and mode92==0:g.bind_hit(target,feature.bind(i),["","生产管理","","制造台","车载设备","驾驶员治疗"][i])
- if i==(0 if h.pet and not h.ride else 2):
-  var target=Rect2(x+w*0.589,floor_y-height*0.31,height*0.42,height*0.37)
+ if h.pet and not h.ride and i==(0 if h.post98.open[0] else 2):
+  var target=Rect2(x+w*0.534,floor_y-height*0.273,height*0.39,height*0.315)
   g.cabin.picture(g.ui,"wrench" if h.dog else "wheat",3 if i==0 else (1 if fposmod(time,4)<0.24 else 0),target,true)
   if full and mode92==0:g.bind_hit(target,view.bind(3),"看看小狗")
 func draw():
@@ -525,7 +514,7 @@ func draw():
   g.ui_type(171,517,STORY[story_index],15,g.IVORY)
   g.slab(Rect2(788,478,124,42),view.bind(0),"收起")
  elif mode92==2:
-  g.stamp83(g.ui,people[ACTORS[speaker]],38,440,108,131)
+  g.habitat.portrait(g.ui,speaker,Rect2(39,445,117,119))
   g.ui_type(169,477,NAMES[speaker]+"    ·    亲密 %d"%h.rooms[speaker].bond,18,g.BRASS,true)
   g.ui_type(169,521,speech,16,g.IVORY)
   g.slab(Rect2(784,486,130,42),view.bind(0),"结束交谈")
@@ -568,6 +557,7 @@ func rail94(i,x,y):
   cable.append(p.round())
  g.ui.draw_polyline(cable,Color("100f1c"),5)
  g.ui.draw_polyline(cable,Color("71605a"),1)
+ g.habitat.wire(i,cable)
 
 func shell97(i,x,y,on):
  g.ui.draw_texture_rect(hulls97[i],Rect2(x-18,y-30,374,164),false)
@@ -587,6 +577,7 @@ func hub93(h):
  g.ui.draw_texture_rect(space,Rect2(0,62,960,537),false)
  g.box(g.ui,0,62,960,537,Color("080d244f"))
  g.skin.mist(Rect2(0,450,960,149),Color("0a0c1800"),Color("0a0c18fb"))
+ g.habitat.cosmos()
  for i in 6:rail94(i,DOCK94[i][0],DOCK94[i][1])
  var op=g.east.camp
  var a=h.post98
@@ -599,16 +590,13 @@ func hub93(h):
   var hit=Rect2(x-5,y-4,348,125)
   var on=g.hot(hit) or g.focus82==g.desk_hits.size()
   if not a.open[i]:
-   g.ui.draw_texture_rect(layouts[i],r,false,Color("454353"))
-   g.box(g.ui,x,y,338,111,Color("080c19ac"))
-   g.ui.draw_texture_rect(hulls97[i],Rect2(x-18,y-30,374,164),false,Color("84809a"))
-   g.ui_type(x+169,y+44,ROOMS[i]+"   /   待修复",16,g.ASH,true,0.5)
-   g.ui_type(x+169,y+76,op.CLUE[i],15,g.BRASS if on else g.IVORY,false,0.5)
+   g.habitat.shutter(i,r,on)
    if on:info="接回"+NAMES[i]+"，这里就能生产"+op.GOODS[i]
    g.bind_hit(hit,clue98.bind(i),"接回"+NAMES[i]+"  ·  "+op.CLUE[i])
    continue
   render_room(i,r,false)
   shell97(i,x,y,on)
+  g.habitat.activity_label(i,x,y,338,111)
   var count=a.store[i]
   var ready=count>0
   var status=op.progress(i)
@@ -632,8 +620,18 @@ func hub93(h):
  var dy=0 if g.reduced or g.paused else roundi(2*sin(g.menu_clock*1.4))
  g.stamp83(g.ui,cores[tier],428,276+dy,104,104)
  g.bind_hit(nucleus,view.bind(3))
+ g.habitat.supplies()
  if g.menu_clock<op.until:info=op.note
- g.ui_type(24,579,info,14,g.IVORY)
+ if a.open[3] and g.strong.get_string_size(info,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x>338:
+  var chunks=info.split("  ",false)
+  var left=""
+  var right=""
+  for bit in chunks:
+   if right=="" and g.strong.get_string_size(left+bit,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x<319:left+=bit+"  "
+   else:right+=bit+"  "
+  g.ui_type(24,566,left,13,g.IVORY)
+  g.ui_type(24,586,right,13,g.IVORY)
+ else:g.ui_type(24,578,info,14,g.IVORY)
  if a.open[3]:
   g.slab(Rect2(376,554,126,35),g.east.forge.enter,"守卫工坊",g.east.forge.available(),true,"",14,"用守卫的图纸组装车载设备")
  g.slab(Rect2(511,554,131,35),op.open_roster,"居民排班",false,true,"",15)

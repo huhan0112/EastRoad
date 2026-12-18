@@ -432,9 +432,9 @@ func head(node,v,x,y,width):
  part(node,2,k+v[3],x,y,z,0,218,192,114)
  part(node,0,k+v[1],x,y,z,hair[0],hair[1],hair[2],hair[3])
 
-func person(node,v,x,y,height):
+func person(node,v,x,y,height,breath=0):
  var z=height/1000.0
  var k=v[0]*10
  part(node,4,k+v[5],x,y,z,0,597,254 if k else 303,403)
- part(node,3,k+v[4],x,y,z,0,346,356 if k else 404,365)
- head(node,v,x,y,450*z)
+ part(node,3,k+v[4],x,y+breath,z,0,346,356 if k else 404,365)
+ head(node,v,x,y+breath,450*z)

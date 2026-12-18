@@ -180,6 +180,7 @@ func draw():
   var id={"一路向北":0,"修车铺老葛":1,"小林":2,"公路广播":3,"你":4}.get(m[0],3)
   if i==0 and offset==0:g.box(g.ui,34,y+13,2,54,c)
   if id==4:g.profiles.head(g.ui,g.profiles.clean(g.s.get("driver95",[])),75,y+11,61)
+  elif id<3:g.habitat.portrait(g.ui,[2,3,1][id],Rect2(45,y+11,60,61))
   else:g.cabin.picture(g.ui,"friends",id,Rect2(45,y+11,60,61),true)
   g.ui_type(119,y+24,m[0],15,c,true)
   g.numeral(573,y+24,"%.2f km    %02d:%02d"%[m[2],int(m[3])/60,int(m[3])%60],14,g.ASH,1)

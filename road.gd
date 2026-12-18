@@ -39,6 +39,8 @@ var mini=false
 var cabin=preload("res://cabin91.gd").new()
 var armor_shop=preload("res://patch90.gd").new()
 var home=preload("res://home90.gd").new()
+var motion=preload("res://motion99.gd").new()
+var habitat=preload("res://habitat99.gd").new()
 var radio=preload("res://radio90.gd").new()
 var trip=preload("res://journey90.gd").new()
 func give_patch(id:int):
@@ -168,6 +170,8 @@ func init8(d):
  trip.seed_state(d)
  return d
 func reindex():
+ habitat.reset()
+ motion.reset()
  home.ensure()
  armor_shop.ensure()
  radio.ensure()
@@ -501,7 +505,7 @@ func nav81():
   ui_type(365,37,"亚空间家园",BODY94,ASH)
  if group==2:ui_type(365,37,"车载电台",BODY94,ASH)
  slab(Rect2(684,14,72,34),profiles.open,"领取" if profiles.ready_count()>0 else "档案",profiles.ready_count()>0,true,"",14,"驾驶员与存档   F2")
- slab(Rect2(766,14,78,34),settings.bind(1),"轻震" if reduced else "震屏",false,true,"",NOTE94,"切换震屏强度")
+ slab(Rect2(766,14,78,34),settings.bind(1),"少动态" if reduced else "震屏",false,true,"",NOTE94,"H  切换震屏和环境动态")
  slab(Rect2(856,14,80,34),pause_run,"继续" if paused else "暂停",paused,true,"",BODY94)
 
 func road_state94():
@@ -530,7 +534,7 @@ func footer81():
   slab(Rect2(470,619,290,40),east.offer,"升级 Lv.%d   ·   %s"%[s.lv+1,slot_info(s.k,s.lv+1)],not urgent,not combat() and s.inv[7]>=cost and s.inv[8]>0,"",NOTE94)
  else:
   var msg="耐久 %d%%     %s %d%%"%[roundi(100.0*s.hp/hpmax()),"电量" if electric() else "油量",roundi(100*s.inv[11]/12.0)]
-  if not urgent and Time.get_ticks_msec()<notice_end:msg=bag_notice.left(32)
+  if not urgent and Time.get_ticks_msec()<notice_end and not (tab==7 and bag_notice==east.camp.note):msg=bag_notice.left(32)
   elif not urgent and tab==7:msg+="      %.2f km"%s.d
   ui_type(220,645,msg,BODY94,ASH)
  slab(Rect2(786,619,150,40),desk.hide,"返回公路",urgent,true,"",BODY94)
@@ -692,6 +696,8 @@ func driver81():
  hover_tip=""
 
 func clear_visuals():
+ motion.reset()
+ habitat.reset()
  recent_loot={}
  fx.clear()
  fx.position=Vector2.ZERO
@@ -842,6 +848,9 @@ func do_preview(dt):
 func fresh(k):
  return init8({"k":k,"lv":1,"hp":[100,145,85][k],"inv":[0,0,0,0,0,0,0,0,0,2,1,8.0,0],"eq":[false,false,false,false,false,false],"d":0.0,"gap":12.0,"n":0,"event":"","left":0.0,"gold":false,"clock":0.0,"friend":0,"crew":0,"core":false,"plan":false,"gun":false,"rescue":false,"opts":[false,true,true],"today":0.0,"date":Time.get_date_string_from_system(),"dead":false})
 func fight(ev):
+ motion.begin_wave()
+ motion.echo_at=-10.0
+ motion.parry_at=-10.0
  east.dead_boss=-1
  if s.has("east98"):
   s.east98.cool=0.0
@@ -875,25 +884,32 @@ func foe_pos():
  var distance=car_width()*0.5
  var jump=clampf((0.46-s.attack)/0.46,0,1)
  var at_rest=cx+dir*(distance+(146.0 if front else 178.0))
- var contact=cx+dir*(distance+18)
+ var contact=cx+dir*(distance+(88 if east.boss() else 28))
  var entry=clampf(s.age/0.86,0,1)
  var px=lerpf(1300.0 if front else -96.0,at_rest,1-pow(1-entry,3))
  var py=381.0
+ var sway=3.0 if east.boss() else 12.0
+ var windup=clampf((1.05-s.attack)/0.59,0,1)
+ px-=dir*sway*sin(s.age*3)*(1.0-windup)
+ if not reduced:px+=dir*windup*13.0
  if s.attack<=0.46:
   px=lerpf(px,contact,smoothstep(0.0,1.0,jump))
   if not front:
    if east.boss() and s.east98.active==1:py-=sin(jump*PI)*8
    elif east.boss() and s.east98.active==2:
-    px=lerpf(at_rest,contact,0.12*sin(jump*PI))
+    px=lerpf(at_rest+(dir*13.0 if not reduced else 0.0),contact,0.12*sin(jump*PI))
     py-=sin(jump*PI)*19
-   else:py-=sin(jump*2.54)*88
- elif s.attack>4.08:
-  var rel=clampf((4.50-s.attack)/0.42,0,1)
-  px=lerpf(contact,px,smoothstep(0.0,1.0,rel))
-  py-=49*(1-rel)
- elif front:px-=12*sin(s.age*3)
- else:px+=16*sin(s.age*3)
- return Vector2(px+dir*push,py)
+   else:py-=sin(jump*2.80)*(70 if east.boss() else 88)
+ var pos=motion.retreat(Vector2(px,py))
+ return pos+Vector2(dir*motion.kick,0)
+
+func impact_point():
+ var p=foe_pos()
+ if east.boss():
+  var high=13 if s.attack<=0.46 else 0
+  return p+[Vector2(28,-79-high),Vector2(23,-82),Vector2(24,-86)][s.east98.active]
+ return p+Vector2(-15 if s.event=="野猪" else 14,-47)
+
 func strike_fx(amount,heavy=false):
  freeze=max(freeze,0.072 if heavy else 0.040)
  trauma=max(trauma,amount)
@@ -906,13 +922,13 @@ func shoot(i):
  var dir=1 if front else -1
  var origin=sockets[i]
  if origin==Vector2.ZERO:origin=Vector2(cx,vehicle_rect().position.y)
- var dst=foe_pos()-Vector2(0,36)
+ var dst=impact_point()
  var dmg=dmg(i)
  if i==0 and variant(0,2) and not s.get("tethered",false):
   s.tethered=true
   s.attack+=1.4
  if i==1 and variant(1,1):
-  if origin.distance_to(dst)<165:dmg*=1.4
+  if origin.distance_to(foe_pos()-Vector2(0,36))<165:dmg*=1.4
 
   if s.get("tethered",false):dmg*=1.2
  var crit=randf()<min(0.70,bonus("暴击"))
@@ -973,7 +989,7 @@ func crash():
   hit=0.22
   car_push=dir*14.0
   fx.impact(point,dir,"metal" if front else "claw")
-  floating(point-Vector2(0,40),damage,Color("ff7e62"))
+  drops.append([Vector2(cx+51,260),"耐久 −%d"%maxi(1,roundi(damage)),Color("ff886b"),0.0])
   strike_fx(7.8,true)
  if front:
   dying=0.46
@@ -981,6 +997,7 @@ func crash():
   death_at=foe_pos()
   s.event=""
  else:
+  motion.recover(foe_pos())
   east.boss_hit(damage)
   s.attack=[3.4,3.9,3.2][s.east98.active] if east.boss() else 4.5
   wind_sound=false
@@ -1039,6 +1056,7 @@ func combat_tick(dt):
   s.event=""
 func animate(dt):
  t+=dt
+ motion.tick(dt)
  recoil=recoil.move_toward(Vector2.ZERO,dt*6.7)
  grab=max(0,grab-dt)
  last_hurt=max(0,last_hurt-dt)
@@ -1144,13 +1162,13 @@ func _ready():
  view82.init(art[0])
  for j in 12:art.append(view82.load_art("series/car%d"%j))
  for i in 52:icons.append(view82.load_art("series/item%d"%i))
- for i in 4:boxes.append(view82.load_art("series/box%d"%i))
+ for i in 4:boxes.append(view82.load_art("series/east99/supply%d"%i))
  rig.prepare(view82)
  texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
  ui.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
  cast_sheet=view82.load_art("series/cast")
  cabin.init(view82)
- for mod in [trip,armor_shop,radio,home,profiles,east]:mod.init(self)
+ for mod in [trip,armor_shop,radio,home,profiles,east,habitat,motion]:mod.init(self)
  if not testing():
   if not profiles.trial:old_save=read_data("user://road-v1.json")
   if old_save.get("dead",false):old_save={}
@@ -1172,8 +1190,8 @@ func _ready():
    profiles.login(recovered)
    if recovered:say("已从备份恢复旅程")
  get_window().gui_embed_subwindows=false
- if profiles.trial:get_window().title="雾线以东　/　独立试玩　0.9.8"
- desk.title="雾线以东    /    车载终端    0.9.8"+("　独立试玩" if profiles.trial else "")
+ if profiles.trial:get_window().title="雾线以东　/　独立试玩　0.9.9"
+ desk.title="雾线以东    /    车载终端    0.9.9"+("　独立试玩" if profiles.trial else "")
  desk.visible=false
  desk.size=Vector2i(960,680)
  desk.content_scale_size=desk.size
@@ -1509,6 +1527,7 @@ func encounter_panel():
   east.view.plans()
   return
  if ev=="战报":
+  if motion.finishing():return
   if s.east98.report.get("finale",false):east.view.finale()
   else:east.view.report()
   return
@@ -1517,22 +1536,10 @@ func encounter_panel():
   return
  var idx=["阿遥","军火商","入口","站","箱"].find(ev)
  if idx<0:return
- var title=["车友 · 阿遥","流动军火商",east.PLACES[east.gate()],"公路服务站","稀有军箱" if s.gold else "路边补给箱"][idx]
+ var title=["车友 · 阿遥","流动军火商",east.PLACES[east.gate()],"服务站 · 小林","稀有军箱" if s.gold else "路边补给箱"][idx]
  var cost=trip.pick_seconds()
  var c=[JADE,BRASS,FIRE,JADE,Color("d6a0ff") if s.gold else BRASS][idx]
- dash.pad(Rect2(721,85,461,287),Color("08061383"),Color.TRANSPARENT,14)
- dash.pad(Rect2(722,81,458,285),Color("15131bf9"),c,12)
- dash.mist(Rect2(726,85,450,207),Color(c,0.12),Color(c,0))
- dash.light(813,184,179,183,c,0.21)
- dash.pad(Rect2(739,101,157,157),COAL,Color(c,0.55),6)
- if idx==4:stamp83(self,boxes[2 if s.gold else 0],749,107,137,143)
- elif idx==0:face(self,5 if s.friend>=60 else (4 if s.friend>=20 else 3),Rect2(742,104,151,151))
- elif idx==3:face(self,2,Rect2(742,104,151,151))
- elif idx==2:
-  east.view.backdrop(self,east.gate()+1,Rect2(741,103,153,153))
-  east.view.draw_king(self,east.gate(),Vector2(816,244),0,0.52)
- else:image(self,35+idx,742,104,151,151)
- dash.edge(Rect2(739,101,157,157),c)
+ motion.card(idx,c)
  label82(914,119,["公路车友","交易","危险区域","补给点","停车拾取"][idx]+"   /   %.2f km"%s.d,13,c)
  label82(914,156,title,23,IVORY)
  var lines=[]
@@ -1577,13 +1584,7 @@ func station_option():
  if s.auto_stop and s.event=="站":service()
  save_game()
 func fog_layer():
- if s.gap>1.0:return
- var amount=clampf(1-s.gap,0.0,1.0)
- var span=60+amount*374
- dash.mist(Rect2(-8,44,span,372),Color(Color("090819"),0.93*amount),Color("25103900"),true)
- for j in 15:
-  var ox=sin(j*5.2+t*0.48)*27.0+amount*41
-  draw_circle(Vector2(ox,108+18*j),54+sin(t+j)*8,Color(0.10,0.08,0.19,0.11*amount))
+ motion.fog()
 
 func advance(dt):
  var before=int(s.clock/180)
@@ -1944,12 +1945,16 @@ func draw_scene():
  if east.live() or (not demo and s.event=="战报"):
   var id=int(s.east98.report.id) if s.event=="战报" else s.east98.active
   east.view.backdrop(self,id+1,Rect2(0,45,1200,371),0.74)
+  motion.arena(id)
   dash.mist(Rect2(0,276,1200,137),Color("13111b00"),Color("130f19b0"))
-  if s.event=="战报":dash.mist(Rect2(0,49,1200,364),Color("25162511"),Color("15111ccc"),true)
+  if s.event=="战报" and not motion.finishing():dash.mist(Rect2(0,49,1200,364),Color("25162511"),Color("15111ccc"),true)
  else:
   var branch=-1
-  if not demo and s.has("east98") and s.east98.branch>0:branch=7 if s.east98.route=="追踪兽群" else 6
+  if not demo and s.has("east98") and s.event=="入口" and east.gate()>0:branch=east.gate()+1
+  elif not demo and s.has("east98") and s.east98.branch>0 and s.event not in ["站","入口","阿遥","军火商"]:branch=7 if s.east98.route=="追踪兽群" else 6
   view82.road(self,area82(),shift,t,reduced,dash,east.view.scene[branch] if branch>0 else null)
+  motion.verge(area82(),shift)
+  motion.highway(area82(),shift)
  fog_layer()
 func suspension97(px):
  return sin(px/18.3)*0.53+sin(px/44.6)*0.61+sin(px/7.9)*0.19
@@ -1966,7 +1971,7 @@ func shell97(node,tex,r,tilt,tint=Color.WHITE):
 func tracks97(node,points,center,bottom,factor):
  var zone=area82()
  var snow=zone in [3,13]
- var wet=zone in [5,11,15]
+ var wet=motion.wet()
  var power=clampf(speed_fx,0.0,1.35)
  var color=Color("d4f4ff") if snow else (Color("a2c8ea") if wet else Color("dba277"))
  if snow or wet:
@@ -1991,15 +1996,19 @@ func tracks97(node,points,center,bottom,factor):
    elif snow:node.draw_rect(Rect2(start,Vector2(2,2)),Color(color,0.8*alpha))
    else:node.draw_circle(start,1.6+a*4.5,Color(color,0.31*alpha))
 
+func wheel_points():
+ var st=stage()
+ return bike_wheels[s.k*3+st] if st<3 else (wheels[s.k*3+st-3] if st<6 else LATE_WHEELS[s.k*4+st-6])
+
 func draw_vehicle(node,r,live):
  var st=stage()
  var bottom=r.end.y
  var center=r.get_center().x
- var rot_time=shift if live else 0.0
+ var idx=s.k*10+st
  var arm_phase=sin(PI*grab/0.6) if live and s.event!="箱" else 0.0
- var points=bike_wheels[s.k*3+st] if st<3 else (wheels[s.k*3+st-3] if st<6 else LATE_WHEELS[s.k*4+st-6])
+ var points=wheel_points()
  var factor=r.size.x/car_width()
- if live:view82.lamps(node,area82(),r,dash)
+ if live:motion.under(r,idx)
  shadow(node,Vector2(center,bottom-2),r.size.x*0.48,5.0)
  if live:
   for wheel in points:
@@ -2024,7 +2033,7 @@ func draw_vehicle(node,r,live):
  var tilt=pitch97 if live and not reduced else 0.0
  var paint95=vehicle95(s.k,st,rider95.pose97(self,tilt) if live else 0)
  shell97(node,paint95,r,tilt)
- if live and not reduced and area82() in [5,11,15]:
+ if live and not reduced and motion.wet():
   var seat=rider95.SEATS[s.k*10+st]
   if seat[1]!="":
    var b=seat[0]
@@ -2033,13 +2042,7 @@ func draw_vehicle(node,r,live):
    var blade=Vector2.UP.rotated(0.55+0.65*sin(t*5))*scale97.y*(b[3]-b[1])*0.88
    node.draw_line(pivot,pivot+blade,Color("181522"),1.8)
    node.draw_line(pivot+blade*0.58,pivot+blade,Color("c9e3ed"),0.8)
- for wh in points:
-  var axis=Vector2(center+wh[0]*factor,bottom-wh[1]*factor)
-  var radius=(wh[2] if wh.size()>2 else wh[1])*factor
-  for j in 6:
-   var vec=Vector2.RIGHT.rotated(rot_time/max(1,radius)+j*PI/3)
-   var rim=Color("c5faff",0.72) if st>=6 and s.k==2 else Color("dcc196",0.78)
-   node.draw_line(axis+vec*radius*0.17,axis+vec*radius*0.45,rim,1.7)
+ if live:motion.wheels(node,paint95,r,points,idx)
  for i in 6:
   rig.grades[i]=clampi(s.lv-3,0,6) if demo else (worn(i).get("grade",0) if s.eq[i] else 0)
  if not demo:
@@ -2049,6 +2052,7 @@ func draw_vehicle(node,r,live):
  rig.pitch97=tilt
  var mounts=rig.paint(node,r,s.k,st,s.eq,s.lv>=3,aim+shake if live and aim!=Vector2.ZERO else Vector2.ZERO,recoil if live else Vector2.ZERO,arm_phase,t)
  if live:
+  motion.lamps(r,idx)
   sockets=[mounts[0]-shake,mounts[1]-shake]
   if hit>0.125 or swap>0.42:
    shell97(node,paint95,r,tilt,Color(2.8,2.2,1.8,0.68 if not reduced else 0.13))
@@ -2067,49 +2071,51 @@ func draw_monster():
   phase=1-s.attack/0.46
  elif s.attack<=1.05:
   state="windup"
-  phase=1-(s.attack-0.46)/0.48
+  phase=clampf((1.05-s.attack)/0.59,0,1)
  elif last_hurt>0:
   state="hurt"
   phase=1-last_hurt/0.185
- elif s.attack>4.08:
-  state="strike"
-  phase=1
- shadow(self,Vector2(pos.x,381)+shake,52,5)
+ elif motion.returning():
+  state="hurt"
+  phase=clampf((s.age-motion.return_at)/0.41,0,1)
  var king=(state=="dead" and east.dead_boss>=0) or (state!="dead" and east.boss())
+ var lift=clampf((381-pos.y)/100,0,1)
+ var spread=(116 if king else 56)*(1.0-lift*0.38)
+ dash.light(pos.x+shake.x,380+shake.y,spread*2.6,26,Color("080818"),0.84-lift*0.45)
+ shadow(self,Vector2(pos.x,381)+shake,spread,5-lift*1.5)
+ if combat():motion.target_mark(pos+shake,state,phase,king,kind==1)
  if king:east.view.enemy(pos+shake,state,phase)
  else:beast.paint(self,kind,pos+shake,state,phase,clamp(beast_flash/0.1,0,1)*(0.13 if reduced else 0.53))
- if combat():
-  var x=pos.x-41
-  var y=maxf(166.0,pos.y-(193 if king else 115))
-  dash.pad(Rect2(x-9,y-26,100,38),Color("100e18db"),Color("8a5353"),6)
-  var incoming=east.CHARGE[s.east98.active]+"！" if king else ("突袭！" if kind else "扑击！")
-  var nameplate=(east.BOSS[s.east98.active] if king else ("野猪" if kind else "雾犬"))
-  if king and s.east98.active==1:nameplate="重甲" if east.armored() else "破甲 %.1f s"%(s.east98.break_until-s.clock)
-  label82(x+41,y-7,incoming if state=="windup" else nameplate,14,BRASS if state=="windup" else IVORY,0.5)
-  meter(x,y,82,s.enemy/s.top_hp,Color("ff7560"))
-  if state=="windup":
-   var target=cx+(1 if kind else -1)*(car_width()*0.5+17)
-   dash.light(target,380,110,22,FIRE,0.7)
-   for side in [-1,1]:dash.icon("right" if side<0 else "left",target+side*30,379,20,BRASS)
+ if combat() and not east.live():
+  var x=clampf(pos.x,64,1136)
+  var y=maxf(164.0,pos.y-116)
+  var incoming="冲撞！" if kind else "扑击！"
+  var nameplate="野猪" if kind else "雾犬"
+  dash.light(x,y-10,184,66,Color("0b0a16"),0.95)
+  label82(x,y-7,incoming if state=="windup" else nameplate,14,BRASS if state=="windup" else IVORY,0.5)
+  meter(x-41,y,82,s.enemy/s.top_hp,Color("ff7560"))
+
 func _draw():
  road_hits.clear()
  if s.is_empty() or s.dead:
   if not s.is_empty() and s.dead and post_run:show_end()
   else:paint_start()
   return
+ motion.scene_sync()
  draw_set_transform(shake)
  draw_scene()
  if not demo and s.has("east98"):east.salvage.paint()
  draw_set_transform(Vector2.ZERO)
  var r=vehicle_rect()
- aim=foe_pos()-Vector2(0,36) if combat() else Vector2.ZERO
+ motion.character()
+ motion.approaching_case(r)
+ aim=impact_point() if combat() else Vector2.ZERO
  draw_vehicle(self,Rect2(r.position+shake,r.size),true)
+ motion.old_wave()
  draw_monster()
+ motion.discharge()
  east.salvage.trail()
  if not demo and s.event not in ["战报","改装","岔路"]:road_hits.append([r.grow(16),open_desk])
- if not demo and east.flash_until>t and not reduced and fposmod(east.flash_until-t,0.5)>0.21:
-  dash.light(r.end.x-4,r.end.y-40,97,77,Color("fff6b7"),0.95)
-  dash.light(r.end.x+106,r.end.y-25,365,42,Color("fff6b7"),0.64)
  if not demo and profiles.ready_count()>0 and not combat() and s.event=="":
   road_btn(982,61,200,36,"领取离线补给  F2",profiles.open,"",true)
  if s.event=="箱" or (grab>0 and not choice()):
@@ -2118,7 +2124,7 @@ func _draw():
   var c=min(674,r.end.x+94)
   var phase=clampf(1-grab/0.6,0,1) if opening else 0.0
   var a=smoothstep(0.52,1.0,phase)
-  var glow=Color("ca89ff") if rare else BRASS
+  var glow=Color("8cddff") if rare else BRASS
   shadow(self,Vector2(c,373),42*(1-a),5)
   dash.light(c,340,137,126,glow,(0.42+0.37*sin(phase*PI))*(1-a))
   for j in (12 if opening and not reduced else 6):
@@ -2126,17 +2132,13 @@ func _draw():
    var lift=91*sin(p*2.6)*(0.62+0.38*sin(3.7*j)) if opening else 65*p
    dash.star(c+(46+21*phase)*cos(j*2.9),345-lift,4.0*(1-a),Color(glow,1.0-p))
   var sz=clampf(1.82*(c-r.end.x-3),36.0,76.0)*(1-a)
-  var top=374-sz*(0.88 if opening else 0.72)-a*60
+  var ratio=0.665 if opening else 0.473
+  var top=374-sz*ratio-a*60
   if a>=0.98:sz=0
-  if sz>=1:stamp83(self,boxes[(2 if rare else 0)+int(opening)],c-sz*0.5-a*59,top,sz,sz*(0.88 if opening else 0.72))
+  if sz>=1:stamp83(self,boxes[(2 if rare else 0)+int(opening)],c-sz*0.5-a*59,top,sz,sz*ratio)
   if not opening:road_hits.append([Rect2(c-43,291,86,103),east.manual_take])
- for f in drops:
-  var q=f[0]+Vector2(-55 if f[0].x<cx else 55,-53*f[3])
-  var col=f[2]
-  col.a=min(1,(0.65-f[3])*4)
-  var at=Vector2(round(q.x),round(q.y-92))
-  draw_string_outline(strong,at,f[1],HORIZONTAL_ALIGNMENT_LEFT,-1,21,5,Color(COAL,col.a))
-  draw_string(strong,at,f[1],HORIZONTAL_ALIGNMENT_LEFT,-1,21,col)
+ if not east.live() and s.event!="战报":motion.verge(area82(),shift,true)
+ motion.damage_text()
  if swap>0 and not reduced:
   for j in 16:
    var u=1-swap/0.6
@@ -2224,8 +2226,10 @@ func hud():
   var fc=FIRE if s.gap<=1 else ASH
   label82(554,30,"雾距  %.2f km"%s.gap,15,fc)
   var stock=east.camp.count()
-  road_btn(690,7,73,34,"家园 %d"%stock if stock else "家园",go90.bind(7),"",stock>0,true,14)
-  road_btn(770,7,80,34,"频道",go90.bind(6),"radio",radio.unread()>0)
+  road_btn(690,7,73,34,"家园 %d"%stock if stock else "家园",go90.bind(7),"",false,true,14)
+  road_btn(770,7,80,34,"频道",go90.bind(6),"radio")
+  if stock>0:dash.gem(758,11,4,JADE)
+  if radio.unread()>0:dash.gem(845,11,4,BRASS)
   if s.journey.guard>0:box(chrome,275,37,112*minf(1,s.journey.guard/trip.max_guard()),2,Color("88d9ff"))
   road_btn(858,7,83,34,"继续" if paused else "暂停",pause_run,"start" if paused else "pause",paused)
   road_btn(949,7,91,34,"开声音" if music_off else "静音",settings.bind(0))
@@ -2237,6 +2241,9 @@ func hud():
   status=("拾取需停 %d 秒    ·    黑雾仍在靠近"%trip.pick_seconds() if trip.pick_seconds()>0 else "即时拾取    ·    黑雾仍在靠近") if s.event=="箱" else "已停车    ·    等待你的选择"
   mark="chest" if s.event=="箱" else "map"
   col=BRASS
+  if s.event=="战报":
+   status=east.PLACES[int(s.east98.report.id)]+"    ·    据点已清理"
+   col=JADE
  elif safety_note!="":
   status="保护停车   /   "+safety_note
   mark="shield"
@@ -2244,14 +2251,14 @@ func hud():
  elif combat():
   mark="target"
   col=BRASS
-  status=(east.PLACES[s.east98.active] if east.live() else ("废弃学校" if s.event=="学校" else s.event))+"   /   弩箭 %d    子弹 %s"%[s.inv[12],"∞" if unique_effect(1) else str(s.inv[6])]
+  status="弩箭 %d    子弹 %s"%[s.inv[12],"∞" if unique_effect(1) else str(s.inv[6])]
   if not s.eq[0] and not s.eq[1]:status=s.event+"   /   未装武器"
   elif not (s.eq[0] and s.inv[12]>0) and not (s.eq[1] and (s.inv[6]>0 or unique_effect(1))):
    status=s.event+"   /   弹药耗尽，前往制造台补充"
    col=FIRE
   elif s.event=="野猪" and not s.eq[1]:status="野猪冲撞   /   尾弩无法向前射击"
   if s.event=="学校":
-   label82(465,438,"剩余 %d 秒"%ceili(s.left),15,FIRE if s.left<10 else IVORY,1)
+   if not east.live():label82(465,438,"剩余 %d 秒"%ceili(s.left),15,FIRE if s.left<10 else IVORY,1)
    road_btn(485,417,98,29,"撤离",leave98,"left",false,true,14)
  elif s.journey.wait>0 or s.journey.refuel>0:
   status=(("现场维修  %d 秒" if s.radio90.result=="help" and s.clock-s.radio90.resolved_at<5 else "停车拾取  %d 秒")%ceili(s.journey.wait)) if s.journey.wait>0 else "补能中  %d 秒"%ceili(s.journey.refuel)
@@ -2281,7 +2288,10 @@ func hud():
   road_btn(885,417,292,29,"求援补能　耐久 −10",trade.bind(3),"fuel",true)
  else:
   var words=("自动驾驶    ·    " if pilot() else "")+(east.PLACES[s.east98.active] if east.live() else SCENES[area82()])+"    /    雾速 %.2f"%fog_speed()
-  if s.hint_left>0 or variant(5,2):words="前方    ·    "+str(s.route.queue[0])+"  →  "+str(s.route.queue[1])
+  if s.event=="战报":words="补给已入库    ·    黑雾暂停"
+  elif s.event=="入口":words=east.PLACES[east.gate()]+"    /    雾速 %.2f"%fog_speed()
+  elif east.live():words=("自动驾驶    ·    " if pilot() else "")+"雾速 %.2f km/min"%fog_speed()
+  elif s.hint_left>0 or variant(5,2):words="前方    ·    "+str(s.route.queue[0])+"  →  "+str(s.route.queue[1])
   if mini and not (s.hint_left>0 or variant(5,2)):
    if combat() and not s.eq[0] and not s.eq[1]:road_btn(983,416,194,31,"查看背包  B",go90.bind(0),"",false,true,17)
    elif s.gap<=1:label82(1177,438,"黑雾已追上" if s.gap<=0 else "雾距不足 1 km",17,FIRE,1)
@@ -2380,9 +2390,11 @@ func page(i):
   stat_mode=0
 
 
-func item_art(i,x,y,w,h,grade=0):
+func item_icon(i,grade=0):
  var ix=i+6*grade if i<6 else [44,45,46,48,49,42 if electric() else 47,43][i-6]
- stamp83(ui,icons[ix],x,y,w,h)
+ return icons[ix]
+func item_art(i,x,y,w,h,grade=0):
+ stamp83(ui,item_icon(i,grade),x,y,w,h)
 func item_name(i):
  if electric() and i==11:return "电池"
  if electric() and i==3:return "节能器"
@@ -3078,6 +3090,9 @@ func verify_visual97():
 
 func test_game():
  verify_profile95()
+ if "--verify99" in OS.get_cmdline_user_args():
+  preload("res://check99.gd").new().run(self)
+  return
  if "--verify98" in OS.get_cmdline_user_args() or "--gallery98" in OS.get_cmdline_user_args():
   var checks=preload("res://check98.gd").new()
   await checks.run(self,"--gallery98" in OS.get_cmdline_user_args())

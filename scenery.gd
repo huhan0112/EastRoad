@@ -30,12 +30,16 @@ func sky(node,area,r,center=0.5,modulate=Color.WHITE):
 func plinth(node,r,rare):
  var src=Rect2(772 if rare else 4,6,760,1010)
  node.draw_texture_rect_region(atelier,r,src,Color("efdeda"))
+func horizon(node,area,scroll,detour,opacity=1.0):
+ var tint=Color(1,1,1,opacity)
+ var drift=0.5 if area in [6,7,8,9] else 0.5+0.36*tanh(scroll*0.000075)
+ if detour!=null:
+  node.draw_texture_rect_region(detour,Rect2(-12,37,1224,220),Rect2(roundi(212*drift),310,1324,238),tint)
+ else:sky(node,area,Rect2(-12,37,1224,220),drift,tint)
 func road(node,area,scroll,ms,quiet,pen,detour=null):
  var band=1 if area in [3,13] else (2 if area in [5,6,11,15] else 0)
- var drift=0.5 if area in [6,7,8,9] else 0.5+0.46*sin(scroll*0.00016)
- if detour!=null:
-  node.draw_texture_rect_region(detour,Rect2(-12,37,1224,220),Rect2(roundi(212*drift),310,1324,238))
- else:sky(node,area,Rect2(-12,37,1224,220),drift)
+ horizon(node,area,scroll,detour)
+ node.motion.previous_sky(area,scroll,detour)
  var tint=Color(LIGHT[area])
  pen.mist(Rect2(-12,150,1224,98),Color("100c2100"),Color("190e255e"))
  if area in [0,1,2,5]:
@@ -80,15 +84,3 @@ func road(node,area,scroll,ms,quiet,pen,detour=null):
  pen.mist(Rect2(-10,243,1220,210),Color("180e2515"),Color("150b2245"))
  if area==5 or area==6:
   pen.light(321,283,680,98,tint,0.15)
-func lamps(node,area,r,pen):
- var c=Color(LIGHT[area])
- var x=r.end.x-12
- var y=r.end.y-33
- pen.light(r.get_center().x,r.end.y-3,r.size.x*1.32,28,Color("0d0718"),0.85)
- if area in [3,5,6,11,13,15]:
-  var pts=PackedVector2Array([Vector2(x,y-4),Vector2(x+188,y-13),Vector2(x+190,388),Vector2(x, y+6)])
-  node.draw_polygon(pts,PackedColorArray([Color("fff4bd70"),Color("ffda9000"),Color("ffda9000"),Color("fff4bd48")]))
-  pen.light(x+83,380,206,22,Color("fff3c6"),0.26)
-  pen.light(x,y,54,37,Color("fff5ac"),0.69)
-  pen.light(r.position.x+7,r.end.y-29,32,25,Color("ff4434"),0.75)
- else:pen.light(r.get_center().x,389,r.size.x*1.3,22,c,0.10)
