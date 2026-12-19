@@ -13,7 +13,7 @@ var levels=[0.0,0.0,0.0]
 
 func init(game):
  g=game
- if g.testing():return
+ if g.testing() or DisplayServer.get_name()=="headless":return
  for key in LOOPS+["call","answer","alert","shield","cable","snap","horn","diesel","stamp","radio"]:
   var voice=AudioStreamPlayer.new()
   var path="res://fx/east_"+key+".wav"

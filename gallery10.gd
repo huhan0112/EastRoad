@@ -67,11 +67,309 @@ func setup(a,lv=4):
  g.menu_clock+=1.0
  g.show_time=0
 
+# A short route through the controls a new driver actually uses. Unlike the
+# pose fixtures below, the opening runs through the normal frame loop.
+func press(code):
+ var key=InputEventKey.new()
+ key.pressed=true
+ key.keycode=code
+ if g.desk.visible:g.terminal_key(key)
+ else:g._input(key)
+
+# Send physical window coordinates to Godot. This also checks the inverse
+# stretch transform and the subwindow's gui_input path, unlike direct click().
+func paint():
+ g.chrome_dirty=true
+ g.request_chrome()
+ g.switched_at=-1
+ g.pressed_at=-1
+ g.queue_redraw()
+ g.ui.queue_redraw()
+ await g.get_tree().process_frame
+ await RenderingServer.frame_post_draw
+
+func tap(w,x,y):
+ var size=Vector2(960,680) if w==g.desk else Vector2(1200,450)
+ var point=(Vector2(x,y)*Vector2(w.size)/size).round()
+ for down in [true,false]:
+  var e=InputEventMouseButton.new()
+  e.button_index=MOUSE_BUTTON_LEFT
+  e.pressed=down
+  e.position=point
+  e.global_position=point
+  w.push_input(e,false)
+ await paint()
+
+var failed=0
+var checked=0
+func expect(test,where):
+ checked+=1
+ if not test:
+  failed+=1
+  push_error("Input test failed: "+where+" road="+str(g.get_window().size)+" desk="+str(g.desk.size))
+
+func check_windows():
+ var w=g.get_window()
+ var desk=g.desk
+ var c=b.coach
+ for screen in [Vector2i(1024,700),Vector2i(1366,768),Vector2i(1920,1080),Vector2i(2560,1440)]:
+  desk.hide()
+  setup(0)
+  g.s.n=2
+  b.row().post=0
+  b.row().km=0.33
+  b.row().shops=0
+  b.row().dens=0
+  b.row().perfect=1
+  b.row().signal=0
+  b.data().cinema=false
+  g.menu_clock+=6
+  c.reset()
+  c.advance()
+  w.size=g.road_extent(screen,false,true)
+  await paint()
+  await paint()
+  expect(c.showing==c.MAP and w.size==g.road_extent(screen,false,true),"ready at "+str(screen))
+  if screen.x==1024 or screen.x==1920:await frame("scaled_road%d"%screen.x)
+  var inv=g.s.inv.duplicate()
+  await tap(w,44,91)
+  expect(desk.visible and g.tab==9 and c.knows(c.MAP),"click map key")
+  if not desk.visible:continue
+  desk.size=g.terminal_extent(screen,true)
+  await paint()
+  await paint()
+  expect(desk.size==g.terminal_extent(screen,true),"actual desktop size")
+  if screen.x==1024 or screen.x==1920:await frame("scaled_map%d"%screen.x,true)
+  await tap(desk,221,260)
+  expect(b.spot==1 and b.blocked(1)!="","inspect locked post")
+  await tap(desk,756,550)
+  expect(not g.combat() and g.s.inv==inv and desk.visible,"locked post cannot depart")
+  await tap(desk,527,566)
+  expect(not desk.visible and g.s.inv==inv and not g.combat(),"go back without spending")
+  g.s.clock+=3.0
+  c.advance()
+  await paint()
+  expect(c.showing==c.TASK,"task card visible")
+  await tap(w,302,85)
+  expect(c.knows(c.TASK) and not desk.visible,"skip only this lesson")
+  await tap(w,632,430)
+  expect(desk.visible and g.tab==13,"footer guide")
+  if not desk.visible:continue
+  desk.size=g.terminal_extent(screen,true)
+  await paint()
+  await tap(desk,160,485)
+  expect(c.topic==5,"courier page")
+  await tap(desk,693,98)
+  expect(not b.data().guide,"turn off")
+  await tap(desk,868,101)
+  expect(b.data().guide and b.data().guide_seen==0,"replay")
+  await tap(desk,398,32)
+  expect(g.tab==10,"tasks tab")
+  await tap(desk,140,264)
+  await tap(desk,426,552)
+  expect(b.side==1 and b.data().pinned==1,"track search")
+  await tap(desk,568,32)
+  expect(g.tab==8 and g.trip.panel==0,"status tab")
+  await tap(desk,662,32)
+  expect(g.tab==4,"driving tab")
+  await tap(desk,155,31)
+  expect(g.tab==6,"radio tab")
+  await tap(desk,704,639)
+  expect(g.tab==13 and c.topic==2,"contextual guide")
+  await tap(desk,862,639)
+  expect(not desk.visible and g.s.inv==inv,"return to road")
+  b.row().post=1
+  b.delivery.inspect(0)
+  b.delivery.begin()
+  await paint()
+  await tap(w,814,390)
+  expect(b.delivery.active() and not b.delivery.data().hold,"courier departure")
+  await tap(w,740,243)
+  expect(b.delivery.data().lane==0,"switch lane")
+  await tap(w,856,430)
+  expect(b.delivery.controls and g.road_hits.size()==1,"guide captures input")
+  await tap(w,667,383)
+  expect(b.delivery.data().lane==0,"guide blocks lane change")
+  await tap(w,632,343)
+  expect(not b.delivery.controls,"close controls")
+  print("INPUT_SIZE ",screen," ",w.size," ",desk.size)
+ print("SCALE_INPUT ",checked," failed ",failed)
+ if not failed:print("SCALE_INPUT_OK")
+ g.get_tree().quit(0 if not failed else 1)
+
+func guide_gallery():
+ g.s={}
+ g.start(0)
+ await frame("guide_start")
+ for i in 1800:
+  if g.s.event=="箱":break
+  g._process(1.0/30)
+ await frame("guide_box")
+ press(KEY_E)
+ for i in 115:g._process(1.0/30)
+ await frame("guide_upgrade")
+ press(KEY_U)
+ press(KEY_1)
+ for i in 1350:
+  if b.guide_slow():break
+  g._process(1.0/30)
+ await frame("guide_counter")
+ press(KEY_E)
+ for i in 310:
+  g._process(1.0/30)
+  if b.film.active():press(KEY_E)
+  if b.film.seen(0) and b.coach.showing==b.coach.MAP:break
+ for i in 30:g._process(1.0/30)
+ await frame("guide_r")
+ press(KEY_R)
+ expect(g.desk.visible and g.tab==9,"R opens map")
+ await frame("guide_map",true)
+ press(KEY_ESCAPE)
+ for i in 90:g._process(1.0/30)
+ await frame("guide_q")
+ press(KEY_Q)
+ expect(g.desk.visible and g.tab==10,"Q opens journal")
+ await frame("guide_task",true)
+ press(KEY_F1)
+ for i in b.coach.TOPICS.size():
+  b.coach.choose(i)
+  await frame("manual%d"%i,true)
+ press(KEY_ESCAPE)
+ for i in 1250:
+  if g.s.event=="站":break
+  g._process(1.0/30)
+ await frame("guide_stop")
+ press(KEY_E)
+ for i in 75:g._process(1.0/30)
+ expect(b.coach.showing==b.coach.HOME,"home hint after recruitment")
+ await frame("guide_f")
+ press(KEY_F)
+ press(KEY_ESCAPE)
+ for i in 85:g._process(1.0/30)
+ await frame("guide_p")
+ setup(0)
+ b.open_log()
+ for i in 5:
+  b.journal.choose(i)
+  await frame("task%d"%i,true)
+ g.go90(8)
+ g.s.hp=35
+ g.s.journey.sick=1
+ g.s.journey.food=13
+ await frame("care",true)
+ g.trip.switch(2)
+ await frame("report",true)
+ g.go90(6)
+ var r=g.s.radio90
+ for i in 8:
+  if i>0:
+   if i==4:g.radio.act("relay")
+   elif i==6:g.radio.act("share")
+   else:
+    r.at=g.s.clock
+    g.radio.tick(0.0)
+  if i==7 and r.phase==6:
+   r.at=g.s.clock
+   g.radio.tick(0.0)
+  expect(r.phase==i,"radio phase "+str(i))
+  await frame("channel%d"%i,true)
+  if i==1:g.east.flash_lamps()
+  if i==2:g.radio.act("trade")
+  if i==3:
+   g.radio.act("commit")
+   await frame("promised",true)
+ g.radio.act("water")
+ expect(r.water>0 and r.phase==6,"paid filter request")
+ await frame("filter",true)
+ g.desk.hide()
+ setup(0)
+ b.row().post=0
+ b.row().signal=0
+ b.row().shops=0
+ b.row().dens=0
+ b.row().perfect=1
+ b.row().km=2.34
+ b.open_map()
+ await frame("guide_post",true)
+ b.row().wins=1
+ b.row().post=1
+ b.open_map()
+ await frame("guide_claim",true)
+ b.journal.claim(0)
+ b.open_map()
+ expect(b.world and b.chart==1,"look east after first letter")
+ await frame("guide_east",true)
+ g.desk.hide()
+ for kind in [1,2,3,4,5,6]:
+  setup(0)
+  b.row().tracks=b.hunt.need()
+  if kind==1:g.east.enter(0)
+  else:b.depart(kind)
+  advance(2.95 if kind==4 else 1.18)
+  await frame("rolling%da"%kind)
+  advance(0.40)
+  await frame("rolling%db"%kind)
+  if kind==3:
+   b.data().charge=4
+   await frame("guide_volley")
+   press(KEY_D)
+   await frame("volley_hit")
+   press(KEY_2)
+   await frame("guide_target")
+ for stage in [0,2]:
+  setup(0 if stage==0 else 5)
+  for j in stage:b.row().freight[j]=2
+  var d=b.delivery
+  d.inspect(stage)
+  b.depart(7)
+  await frame("run_brief%d"%stage)
+  press(KEY_ENTER)
+  var h=d.data()
+  if stage==0:
+   advance(3.65)
+   await frame("run_first")
+   press(KEY_F1)
+   await frame("run_controls")
+   press(KEY_F1)
+   press(KEY_W)
+   advance(h.rows[1][0]-g.s.age-0.54)
+   await frame("run_warning")
+   advance(0.36)
+   press(KEY_E)
+   advance(0.31)
+   await frame("run_bonus")
+   for i in 1020:
+    if not d.active():break
+    g.tick(0.05)
+   await frame("run_fail")
+  else:
+   for i in 1600:
+    if not d.active():break
+    if h.next>=14 and h.rows[h.next][0]-g.s.age<0.54:break
+    if h.next<h.rows.size() and h.rows[h.next][0]-g.s.age<0.55:
+     var row=h.rows[h.next]
+     for lane in 3:
+      if row[lane+1]>=3:d.choose_lane(lane)
+    advance(1.0/30.0)
+   await frame("run_late")
+ if not failed:print("GUIDE_GALLERY_OK")
+ g.get_tree().quit(0 if not failed else 1)
+
 func render(game):
  g=game
  b=g.book
  seed(510731)
  g.set_process(false)
+ if "--scale-gallery" in OS.get_cmdline_user_args():
+  if DisplayServer.get_name()=="headless":
+   push_error("Scale tests require a rendering window")
+   g.get_tree().quit(1)
+   return
+  await check_windows()
+  return
+ if "--guide-gallery" in OS.get_cmdline_user_args():
+  await guide_gallery()
+  return
  g.s={}
  await frame("start")
  g.start(0)

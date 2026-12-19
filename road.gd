@@ -514,7 +514,7 @@ func slab(r,fn,label,primary=false,enabled=true,mark="",size=15,tip=""):
 # Navigation retains the original numeric routes and shortcuts.
 const GARAGE94=[0,1,2,5,3]
 const TRAVEL94=[9,10,12,8,4]
-const PAGES94=["背包","制造","载具","进化","驾驶","装甲","频道","家园","状态","地图","任务","模组","据点"]
+const PAGES94=["背包","制造","载具","进化","驾驶","装甲","频道","家园","状态","地图","任务","模组","据点","随车指南"]
 const TITLE94=17
 const BODY94=15
 const NOTE94=14
@@ -542,7 +542,7 @@ func road_state94():
  return "行驶中" if moving() else "停车中"
 
 func footer81():
- var urgent=choice() or s.event=="箱" or combat() or s.gap<=2 or s.inv[11]<=0 or safety_note!=""
+ var urgent=choice() or s.event=="箱" or combat() or s.gap<0.8 or s.inv[11]<=0 or safety_note!=""
  var can_level=not book.caliper.active() and (tab in [2,3,5] or (tab==0 and east.ready_upgrade())) and s.lv<10 and s.lv<book.limit() and not choice() and s.event!="箱"
  box(ui,0,599,960,81,COAL)
  box(ui,0,599,960,1,IRON)
@@ -559,7 +559,9 @@ func footer81():
   elif tab in [2,3,5] and s.lv>=book.limit() and s.lv<10:msg="本区底盘上限 Lv.%d　·　击败%s后继续改装"%[s.lv,book.BOSS[book.frontier()]]
   elif book.caliper.active():msg="移植将拆除选中的备件" if book.caliper.mode else "选择一条属性精调    ·    显示基础值"
   elif not urgent and tab==7:msg+="      %.2f km"%s.d
-  ui_type(220,645,msg,BODY94,ASH)
+  ui_type(220,645,msg,14,ASH)
+  if tab in [4,6,8,9,10] and font.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x<400:
+   slab(Rect2(635,619,136,40),book.coach.open_manual,"指南   F1",false,true,"compass",14)
  slab(Rect2(786,619,150,40),desk.hide,"返回公路",urgent,true,"",BODY94)
 var focus_rect94=Rect2()
 func draw_hover():
@@ -595,7 +597,7 @@ func draw_desk():
   6:radio.draw()
   7:home.draw()
   8:trip.draw()
-  9,10,11:book.draw()
+  9,10,11,13:book.draw()
   12:east.view.road_map()
  if not reduced and menu_clock-switched_at<0.19:
   box(ui,0,62,960,537,Color(COAL,0.55*pow(1.0-(menu_clock-switched_at)/0.19,2)))
@@ -1082,6 +1084,9 @@ func animate(dt):
  if book.battle.active():cruise_x=book.battle.view.car_x()
  elif s.event=="回执":cruise_x=347.0
  elif combat() or dying>0:cruise_x=720.0
+ if not reduced and (book.battle.arena() or east.live()) and moving():
+  # A little camera lag on rolling roads. All sockets and contacts use cx.
+  cruise_x+=8.0*sin(shift/166.0)+3.0*sin(shift/69.0)
  cx=lerpf(cx,cruise_x,min(dt*5,1.0))
 var last_wall_ms=0
 func reading10():
@@ -1109,7 +1114,7 @@ func _process(dt):
   chrome.visible=false
   queue_redraw()
   return
- if book.delivery.active() and book.delivery.data().hold:
+ if book.delivery.waiting():
   request_chrome()
   queue_redraw()
   if desk.visible:ui.queue_redraw()
@@ -1134,6 +1139,7 @@ func _process(dt):
     remaining-=step
     if was!=s.event and not s.dead:save_game()
     if s.dead or choice():break
+ book.coach.advance()
  request_chrome()
  if (not paused and not s.is_empty() and not s.dead) or menu_clock>=next_draw:
   next_draw=menu_clock+1.0/20
@@ -1196,8 +1202,8 @@ func _ready():
  get_window().gui_embed_subwindows=false
  get_window().content_scale_aspect=Window.CONTENT_SCALE_ASPECT_KEEP
  if not testing() and not mini and DisplayServer.get_name()!="headless":size_road()
- if profiles.trial:get_window().title="雾线以东　/　独立试玩　0.10.0"
- desk.title="雾线以东    /    车载终端    0.10.0"+("　独立试玩" if profiles.trial else "")
+ if profiles.trial:get_window().title="雾线以东　/　独立试玩　0.10.1"
+ desk.title="雾线以东    /    车载终端    0.10.1"+("　独立试玩" if profiles.trial else "")
  desk.visible=false
  desk.size=Vector2i(960,680)
  desk.content_scale_size=desk.size
@@ -1269,6 +1275,8 @@ func terminal_key(e):
  elif profiles.screen>=0 and code not in [KEY_TAB,KEY_ENTER,KEY_KP_ENTER,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN] and not e is InputEventJoypadButton:return
  elif code>=KEY_1 and code<=KEY_9:page(code-KEY_1)
  elif code in [KEY_B,KEY_I,KEY_G,KEY_P,KEY_F,KEY_J]:page({KEY_B:0,KEY_I:0,KEY_G:5,KEY_P:6,KEY_F:7,KEY_J:8}[code])
+ elif code==KEY_F1:book.coach.open_manual()
+ elif code==KEY_K:page(4)
  elif code==KEY_R:book.open_map()
  elif code==KEY_Q:book.open_log()
  elif code==KEY_C:page(11)
@@ -1409,7 +1417,9 @@ func say(msg):
 func electric():return s.k==1 and s.lv<=2
 func hpmax():return (35 if book.won(1) else 0)+(25 if east.build(1,1) else 0)+[100,145,85][s.k]+5*(s.lv-1)+[0,4,10,20,23,26][min(5,stage())]
 func cruise82(turbo,boost,special,m=0):return [1.0,0.95,1.15][s.k]*BOOST[min(5,stage())]*([1.15,1.08,1.10][m] if turbo else 1.0)*(1+boost+(0.12 if special else 0.0))*trip.speed_scale(m if turbo else -1)
-func speed_debuff():return 0.67 if book.battle.active() and book.battle.state().link>0 else 1.0
+func speed_debuff():
+ if book.battle.active() and book.battle.state().link>0:return 0.67
+ return 0.68 if book.battle.arena() or east.live() else 1.0
 func velocity():return cruise82(s.eq[4],bonus("车速"),unique_effect(4),model(4))*speed_debuff()
 func burn82(eco,efficiency,m=0):return (0.85 if east.build(0,1) else 1.0)*[0.13,0.12,0.10][s.k]*[0.70,0.80,0.90,1.0,0.96,0.91][min(5,stage())]*([0.7,0.85,0.9][m] if eco else 1.0)*1.22*max(0.4,1.0-efficiency)
 func fuel():return burn82(s.eq[3],bonus("节能"),model(3))*(1.0-0.01*book.rack_bonus(5))
@@ -1637,7 +1647,10 @@ func arrive():
    if s.get("auto_stop",false):service()
  east.approach()
  if choice() or s.event=="箱":pitch97=1.5 if not reduced else 0.0
-func moving():return s.event!="急送" and not book.battle.arena() and s.journey.wait<=0 and s.journey.refuel<=0 and not choice() and s.inv[11]>0 and s.event not in ["箱","学校"]
+func moving():
+ # The arena selects the scene. Only an actual stop should brake the vehicle.
+ if s.event in ["急送","箱"] or choice() or (s.event=="学校" and not east.live()):return false
+ return s.journey.wait<=0 and s.journey.refuel<=0 and s.inv[11]>0
 func combat():return s.event in ["学校","野猪","雾犬","追猎","守关","急送"]
 func tick(dt):
  if s.dead or choice() or paused:return
@@ -1648,6 +1661,11 @@ func tick(dt):
  dying=maxf(0.0,dying-dt)
  advance(dt)
  var dist=velocity()*dt/60 if moving() else 0.0
+ # A mapped fight runs on a side road. Keep the upcoming encounter queued
+ # at its original distance, even when saving and resuming mid-wave.
+ if dist>0 and (book.battle.arena() or east.live()):
+  s.route.next=maxf(s.route.next,s.d+0.06)+dist
+  s.journey.next_threat=maxf(s.journey.next_threat,s.d+0.12)+dist
  trip.tick(dt,dist)
  radio.tick(dt)
  home.tick(dt)
@@ -1804,6 +1822,8 @@ func _input(e):
   if e.keycode==KEY_SPACE:pause_run()
   if not demo and e.keycode in [KEY_B,KEY_I]:go90(0)
   if not demo and e.keycode in [KEY_P,KEY_J,KEY_G,KEY_F]:go90({KEY_P:6,KEY_J:8,KEY_G:5,KEY_F:7}[e.keycode])
+  if not demo and e.keycode==KEY_F1:book.coach.open_manual()
+  if not demo and e.keycode==KEY_K:go90(4)
   if not demo and e.keycode==KEY_R:book.open_map()
   if not demo and e.keycode==KEY_X:book.open_map(6)
   if not demo and e.keycode==KEY_L:book.open_map(7)
@@ -1896,6 +1916,7 @@ func open_desk():
  if trip.report_ready and not desk.visible:
   trip.report_ready=false
   page(8)
+  trip.switch(2)
  if tab==0 and (selected<0 or s.inv[selected]<=0):bag_filter(category)
  if selected<6 and selected>=0 and gear_idx.get(current_uid,{}).get("kind",-1)!=selected:pick_item(first_of(selected))
  present95()
@@ -1992,6 +2013,7 @@ func draw_scene():
   var id=int(s.east98.report.id) if s.event=="战报" else s.east98.active
   east.view.backdrop(self,id+1,Rect2(0,45,1200,371),0.74)
   motion.arena(id)
+  if east.live():view82.combat_road(self,book.area(),shift)
   dash.mist(Rect2(0,276,1200,137),Color("13111b00"),Color("130f19b0"))
   if s.event=="战报" and not motion.finishing():dash.mist(Rect2(0,49,1200,364),Color("25162511"),Color("15111ccc"),true)
  else:
@@ -2214,7 +2236,7 @@ func _draw():
   loot_fx()
   book.decoy.result_tag()
 func pause_run():
- if book.delivery.active() and book.delivery.data().hold:return
+ if book.delivery.waiting():return
  if paused and safety_note!="" and pilot() and s.policy.protect:
   if (s.hp<=hpmax()*0.22 and (s.journey.kits==0 or not s.policy.repair)) or (s.inv[11]<=0 and s.event=="" and s.journey.refuel<=0) or (s.gap<0.5 and s.event=="学校"):
    say("先处理险情，或在自动驾驶中关闭危急停车")
@@ -2315,7 +2337,7 @@ func hud():
   status="矢量喷口   /   闪避加速"
   col=JADE
  elif trip.warning():
-  status="驾驶员需要照料    ·    按 J 查看旅程"
+  status="驾驶员需要照料    ·    按 J 查看车况"
   col=FIRE
  elif show_time>0:
   status=toast
@@ -2326,6 +2348,13 @@ func hud():
  if mini and s.gap<=1 and s.event=="" and moving() and not paused and show_time<=0 and not radio.pending() and not trip.warning():
   status="黑雾正在伤害驾驶员" if s.gap<=0 else "黑雾逼近"
   col=FIRE
+ if not mini and s.event=="" and font.get_string_size(status,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x<450:
+  var manual=Rect2(536,414,129,35)
+  var hot_help=manual.has_point(cockpit.cursor())
+  cockpit.icon(chrome,"compass",Vector2(558,432),22)
+  label82(578,437,"指南",13,BRASS if hot_help else ASH)
+  cockpit.keycap(chrome,Vector2(636,432),"F1",hot_help,34)
+  chrome_hits.append([manual,book.coach.open_manual])
  dash.icon(mark,27,432,18,col)
  label82(46,438,status,17 if mini and status.length()<=23 else 15,col,0,false)
  if s.inv[11]<=0 and s.event=="" and s.journey.refuel<=0:

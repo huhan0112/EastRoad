@@ -50,7 +50,7 @@ func panel():
  g.skin.mist(shelf,Color("13102000"),Color("10101aff"))
  g.box(n,596,152,81,27,Color("1c1b23ee"))
  g.ui_type(608,171,"公路急送",14,HONEY,true)
- g.ui_type(611,289,d.TITLE[a][x],22,PAPER,true)
+ g.ui_type(611,289,d.TITLE[a][x],19,PAPER,true)
  for j in 3:
   var r=Rect2(596+116*j,327,108,45)
   var unlocked=d.unlocked(j)
@@ -67,15 +67,17 @@ func panel():
    g.ui_type(r.position.x+43,355,"%d%%"%int(100*d.START[j]),15,col,true)
   g.box(n,r.position.x,371,108,2,col if on else g.IRON)
   g.bind_hit(r,d.inspect.bind(j),d.TITLE[a][j] if unlocked else d.locked(j))
- b.view.fit(598,403,d.CARGO[a][x],316,18,PAPER,true)
- b.view.fit(598,433,"换道收取蓝箱   ·   脉冲撞开路障",329,15,DIM)
- var word="首送   "+b.rack.PARTS[[5,4,8][x]]+"   +%d 情报"%ceili(b.need(a)*0.036) if not rec[x] else "可重跑    ·    二星保底稀有"
- b.view.fit(598,465,word,336,15,SKY,true)
+ b.view.fit(598,402,d.CARGO[a][x],316,16,PAPER,true)
+ b.view.fit(598,430,"W / S 换道收蓝箱，避开红色路障。",329,14,DIM)
+ var part=[5,4,8][x]
+ var word="首送   "+(b.rack.PARTS[part] if b.rack.level(part)<5 else "碎料 ×5")+"   情报 +%d"%ceili(b.need(a)*0.036) if not rec[x] else "可重跑    ·    二星保底稀有"
+ b.view.gift_icon(["mod",part] if not rec[x] else ["item",[3,2,4][x]],612,460,26)
+ b.view.fit(634,465,word,299,14,SKY,true)
  g.cockpit.icon(n,"fuel",Vector2(612,495),24)
  g.ui_type(632,501,"−%.2f"%d.fee(x),14,HONEY,true)
  g.ui_type(935,501,["能源组件","前装甲","涡轮"][x],14,DIM,false,1)
  var why=b.blocked(7)
- g.slab(Rect2(596,524,340,52),d.begin,"接受急送" if why=="" else why,true,why=="","turn" if why=="" else "lock",17,"进入后按 E 发车    W / S 换道")
+ g.slab(Rect2(596,524,340,52),d.begin,"接受急送" if why=="" else why,true,why=="","turn" if why=="" else "lock",15,"行驶后用 W / S 换道收取蓝箱")
 
 func briefing():
  var h=d.data()
@@ -99,10 +101,14 @@ func briefing():
    part+=ch
   g.label82(702,y,part,17,PAPER,0,false)
   g.box(g,703,212,451,1,Color("705947"))
-  for j in 2:
+  var first_lesson=stage==0 and h.boxes==0 and h.next==0 and d.records()[0]==0
+  var lesson=["W / S 换道，收集 %d 个蓝箱"%h.target if first_lesson else "提前换道，收集 %d 个蓝箱"%h.target,
+   "避开红色路障，或在撞上前按 E"]
+  var lesson_count=1 if first_lesson else 2
+  for j in lesson_count:
    sprite(g,3 if j==0 else 0,728,251+62*j,46)
-   g.label82(770,258+62*j,["W / S   换道，收齐 %d 箱"%h.target,"路障前按 E 撞开，也可以绕过"][j],17,SKY if not j else HONEY)
-  g.road_btn(702,364,236,55,"出发    E",d.launch,"turn",true,true,17)
+   g.label82(770,258+62*j,lesson[j],17,SKY if j==0 else HONEY)
+  g.road_btn(702,364,236,55,"出发    Enter",d.launch,"turn",true,true,17)
   g.road_btn(965,366,192,51,"折返    Esc",d.cancel,"left",false,true,15)
  else:
   g.box(g,0,0,1200,450,Color("0b0c158c"))
@@ -231,9 +237,9 @@ func markers(h,t):
    sprite(g,tile,xx,y0,size)
    if bad:g.dash.light(xx+3,y0-(22 if tile==0 else 1),38,34,RED,0.60 if g.reduced else 0.56+0.3*sin(t*17))
  if warn>0 and h.barrier<=0 and h.boost<=0 and h.go<=0:
-  g.dash.light(507,173,220,66,DARK,0.91)
-  g.cockpit.icon(g,"warn",Vector2(439,173),33)
-  g.label82(465,180,"换道" if h.cool>0 or warn>0.67 else "撞开   E",17,RED)
+  g.box(g,502,136,185,35,Color("15121eeb"))
+  g.cockpit.icon(g,"warn",Vector2(523,153),28)
+  g.label82(548,159,"换道避开" if h.cool>0 or warn>0.70 else "换道 / E 撞开",16,RED)
  for hit in d.events:
   var age=t-hit[0]
   if age>0.66:continue
@@ -241,15 +247,39 @@ func markers(h,t):
   var fade=1.0-smoothstep(0.41,0.66,age)
   var c=hit[4]
   var y=roundf(loc.y-43-age*61)
-  g.dash.light(loc.x+24,y-6,189,68,DARK,0.73*fade)
-  g.label82(loc.x+23,y,hit[3],17,Color(c,fade),0.5)
+  g.box(g,loc.x-62,y-20,170,27,Color(DARK,0.78*fade))
+  g.label82(loc.x+23,y,hit[3],15,Color(c,fade),0.5)
   if g.reduced:continue
   for j in 11:
    var p=loc+Vector2.RIGHT.rotated(TAU*j/11.0)*(53+7*j)*age*2+Vector2(-age*94,age*age*120)
    g.box(g,p.x,p.y,4+j%3,3,Color(c,fade*0.97))
 
+func controls_card():
+ var h=d.data()
+ g.box(g,0,0,1200,450,Color("0c0c16ae"))
+ g.cockpit.panel(g,Rect2(293,50,614,351))
+ g.label82(326,98,"急送指南",19,HONEY)
+ g.label82(873,98,"已暂停    /    蓝箱 %d / %d"%[h.boxes,h.target],14,DIM,1)
+ var items=[
+  [3,"W / S","按上下键或点击车道，收够蓝箱才能送达。"],
+  [0,"E","快撞上时开脉冲，精准撞开额外得 2 零件。"],
+  [5,"护板","撞车会损失护板，捡到盾牌可补回一块。"],
+  [4,"补给","电池重置脉冲，蓝色箭头可破障 2 秒。"]]
+ for i in items.size():
+  var y=140+i*46
+  sprite(g,items[i][0],347,y,39)
+  g.label82(389,y+6,items[i][1],15,HONEY)
+  g.label82(480,y+6,items[i][2],15,PAPER,0,false)
+ g.road_btn(475,323,250,48,"返回急送    F1",d.help,"left",true,true,15)
+
 func draw():
  var h=d.data()
+ if d.controls:
+  scenery()
+  driver(h,g.s.age)
+  g.road_hits.clear()
+  controls_card()
+  return
  var t=g.s.age
  if h.hold and t<0.01 and g.menu_clock-d.off_at>=3.0:
   briefing()
@@ -284,13 +314,18 @@ func draw():
   g.cockpit.keycap(g,Vector2(62,431),"S")
   g.label82(86,437,"换道",15,PAPER)
   g.label82(161,437,"或点击车道",14,DIM,0,false)
-  g.cockpit.keycap(g,Vector2(445,432),"E")
-  var label="撞开路障" if h.cool<=0 else "冷却 %.1f 秒"%h.cool
+  var show_pulse=h.stage>0 or h.next>1 or d.records()[0]>0
+  if not show_pulse and h.next==1 and h.next<h.rows.size() and h.rows[h.next][0]-t<0.71:show_pulse=true
   var r=Rect2(420,413,331,37)
-  g.label82(472,437,label,15,SKY if h.cool<=0 else DIM)
-  g.box(g,581,428,114,6,Color("49414a"))
-  g.box(g,581,428,114*(1-clampf(h.cool/4.8,0,1)),6,SKY)
-  g.road_hits.push_front([r,d.pulse])
+  if show_pulse:
+   g.cockpit.keycap(g,Vector2(445,432),"E")
+   var label="撞开路障   碎料 +1" if h.cool<=0 else "脉冲冷却 %.1f 秒"%h.cool
+   g.label82(472,437,label,15,SKY if h.cool<=0 else DIM)
+   g.box(g,625,429,113,5,Color("49414a"))
+   var wait=4.8-0.35*int(g.s.eq[2])-0.1*b.area()
+   g.box(g,625,429,113*(1-clampf(h.cool/wait,0,1)),5,SKY)
+   g.road_hits.push_front([r,d.pulse])
+  g.cockpit.road_link(Rect2(782,413,165,37),"指南   F1",d.help,"compass",DIM,14)
   g.cockpit.road_link(Rect2(1009,413,170,37),"折返   Esc",d.cancel,"left",DIM,14)
   var btn=Rect2(1127,6,57,45)
   if btn.has_point(g.cockpit.cursor()):g.dash.light(1156,29,68,57,HONEY,0.40)
@@ -299,6 +334,7 @@ func draw():
   if h.go>0:
    g.dash.light(600,143,278,121,DARK,0.77)
    g.label82(600,156,"准备" if h.go>0.65 else "出发！",31,PAPER,0.5)
-  elif t<4.5:
+  elif t<3.1 or (t<4.5 and h.stage>0):
    g.dash.light(621,115,442,77,DARK,0.73)
-   g.label82(616,122,"接住蓝箱，避开红色路障",17,PAPER,0.5)
+   var prompt="按 W 换到上方车道，收下蓝箱" if h.stage==0 and h.boxes==0 else "提前换道，接触路障前按 E 可撞开"
+   g.label82(616,122,prompt,17,PAPER,0.5)

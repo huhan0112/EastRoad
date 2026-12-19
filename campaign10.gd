@@ -35,6 +35,7 @@ var prep=preload("res://prepare10.gd").new()
 var decoy=preload("res://decoy10.gd").new()
 var battle=preload("res://ambush10.gd").new()
 var view=preload("res://almanac10.gd").new()
+var coach=preload("res://coach10.gd").new()
 var hunt=preload("res://hunts10.gd").new()
 var delivery=preload("res://delivery10.gd").new()
 var caliper=preload("res://calibrate10.gd").new()
@@ -61,6 +62,7 @@ func init(game):
  battle.init(self)
  decoy.init(self)
  view.init(self)
+ coach.init(self)
  prep.init(self)
  stops.init(self)
  spoils.init(self)
@@ -72,7 +74,7 @@ func init(game):
 # Drop the reverse edges when the scene goes away, including on tests
 # that run several instances in a single engine process.
 func release():
- for branch in [journal,film,rack,prep,decoy,battle,view,hunt,delivery,caliper,spoils,stops,battle.view,battle.siege,delivery.view]:
+ for branch in [journal,film,rack,prep,decoy,battle,view,coach,hunt,delivery,caliper,spoils,stops,battle.view,battle.siege,delivery.view]:
   branch.b=null
  battle.siege.a=null
  battle.view.battle=null
@@ -137,12 +139,15 @@ func blocked(i):
  if g.s.dead:return "车辆已损毁"
  if not accessible(i):
   if i==7:return delivery.locked(delivery.selected)
-  if i==1 and SITE[area()]<0:return "本区行至 0.5 km"
-  if i==1 and SITE[area()]>=0:return g.east.required(SITE[area()])
+  if i==1 and SITE[area()]<0:return "本区再行驶 %.2f km"%maxf(0,0.5-row().km)
+  if i==1 and SITE[area()]>=0:
+   var site=SITE[area()]
+   if g.s.lv<g.east.LEVEL[site]:return g.east.required(site)
+   return "本区再行驶 %.2f km"%maxf(0,g.east.MILES[site]-row().km)
   if i==4:return "还差 %d 点路况情报"%(need(area())-signal_count())
   if i==5:return journal.rescue_condition()
   if i==6:return hunt.condition()
-  return "清理据点或在本区行驶 %.1f km"%maxf(0,1.4-row().km)
+  return "先清据点或再行驶 %.2f km"%maxf(0,1.4-row().km)
  if i==0:return ""
  if g.paused:return "先解除暂停"
  if g.s.event not in ["","入口"]:return "先处理当前事件"
@@ -162,10 +167,11 @@ static func fresh():
  for i in 6:list.append(zone())
  var modules=[]
  for i in 15:modules.append(0)
- return {"schema":1,"area":0,"zones":list,"guide":true,"arm":false,"pinned":0,"risk":0,
+ return {"schema":1,"area":0,"zones":list,"guide":true,"guide_seen":0,"arm":false,"pinned":0,"risk":0,
   "cinema":true,"charge":0,"parts":modules,"slots":[-1,-1,-1],"tokens":0,"stock":[1,1,1],"recovered":false,
   "notes":[],"express":{},"current":{},"receipt":{},"streak":0,"dry":0,"gather":0,"seen":0,"assist":true,"stage":0}
 func begin():
+ coach.reset()
  spoils.clear()
  caliper.clear()
  g.s.trail=fresh()
@@ -191,6 +197,8 @@ func ensure():
  var d=data()
  d.charge=int(d.get("charge",0))
  for key in ["area","pinned","risk","tokens","streak","dry","gather","seen","stage"]:d[key]=int(d[key])
+ d.guide_seen=int(d.get("guide_seen",0))
+ coach.reset()
  for slot in [d.slots,d.parts,d.stock]:
   for i in slot.size():slot[i]=int(slot[i])
  for z in d.zones:
@@ -278,6 +286,9 @@ func toggle_assist():
 
 func toggle_guide():
  data().guide=not data().guide
+ coach.reset()
+ g.chrome_dirty=true
+ g.banner("分步提示已开启" if data().guide else "已关闭提示，随时按 F1 查阅指南")
  g.save_game()
 
 func back_to_road():
@@ -285,22 +296,28 @@ func back_to_road():
 
 func recommended():
  if not valid():return 0
- if data().pinned==1:return 2
- if data().pinned==2:return 3
- if data().pinned==3:return 5
- if data().pinned==4:return 1
+ # Focus the route that advances the driver's chosen task. A locked
+ # destination is still inspectable, but does not look ready for departure.
+ var task=data().pinned
+ if task>0 and not journal.ready(task):
+  var node=journal.waypoint(task)
+  if accessible(node):return node
+  return 1 if accessible(1) and not row().post else 0
+ if won(area()):return 0
  if seen_gate():return 4
+ if not row().post:return 1 if accessible(1) else 0
+ if journal.rescue_ready():return 5
+ if row().shops==0:return 2
+ if row().dens==0:return 3
  if delivery.ready() and not row().freight[0]:return 7
  if hunt.ready():return 6
  if delivery.ready():return 7
- if row().post==0:return 1
- if journal.rescue_ready():return 5
  return 2 if row().shops<=row().dens else 3
 
 func open_map(node=-1):
  if not valid() or g.s.dead:return
  g.go90(9)
- if node>=0:pick(node)
+ if node>=0:pick(node,true)
 
 func open_log():
  if valid():g.go90(10)
@@ -309,8 +326,9 @@ func open_rack(i=-1):
  if i>=0:select_mod=i
  g.go90(11)
 
-func pick(node):
+func pick(node,explicit=false):
  if node==7:delivery.select_ready()
+ if explicit:coach.route_seen(node)
  world=false
  spot=node
  g.east.hard=false
@@ -323,16 +341,22 @@ func page(id):
   world=false
   chart=area()
   pick(recommended())
+  # After the main letter, R opens the next chapter for inspection only.
+  if won(area()) and area()<5 and data().pinned==0 and not journal.ready(0):
+   world=true
+   chart=area()+1
  if id==10:
   side=journal.relevant()
   memorial=0
  if id==11:select_mod=clampi(select_mod,0,14)
+ coach.visited(id)
 
 func draw():
  if prep.active():prep.draw()
  elif g.tab==9:view.map_screen()
  elif g.tab==10:view.logbook()
  elif g.tab==11:view.workshop()
+ elif g.tab==13:coach.manual()
 
 func unread():
  return valid() and journal.ready_count()>0

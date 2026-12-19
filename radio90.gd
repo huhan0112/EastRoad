@@ -40,7 +40,7 @@ func act(key):
    g.give_patch(1)
    post("一路向北","收到了，密封胶正好能补裂缝。我的蓝路牌留给你，去装甲页看看！")
   "commit":
-   if r.phase!=3 or r.promised or g.s.journey.kits<=0 or g.s.d>=r.place or (r.place-g.s.d)*60/g.velocity()>=r.at-g.s.clock:return
+   if not can_commit():return
    g.s.journey.kits-=1
    r.reserved=true
    r.pledged_at=g.s.clock
@@ -152,96 +152,138 @@ func tick(dt):
    advance(6,410)
 func scroll(n):
  offset=clampi(offset+n,0,maxi(0,g.s.radio90.messages.size()-5))
-func draw():
+func can_commit():
  var r=g.s.radio90
- r.new=0
- if r.phase==3 and r.read_at<0:r.read_at=g.s.clock
- g.box(g.ui,18,76,592,510,g.COAL)
- g.box(g.ui,621,76,321,510,Color("19191fee"))
- g.cabin.picture(g.ui,"cargo",5,Rect2(32,84,45,46))
- g.ui_type(84,117,"公路频道",22,g.IVORY,true)
- g.ui_type(235,114,"本地模拟",14,g.JADE)
- g.slab(Rect2(421,93,78,31),scroll.bind(5),"更早",false,offset+5<r.messages.size(),"",14)
- g.slab(Rect2(508,93,78,31),scroll.bind(-5),"最新",false,offset>0,"",14)
- if r.messages.size()<4:
-  var start=144+88*r.messages.size()
-  var height=560-start
-  g.skin.light(308,start+height*0.43,299,height,g.BRASS,0.14)
-  g.cabin.picture(g.ui,"cargo",5,Rect2(246,start+11,124,height*0.53))
+ return r.phase==3 and not r.promised and g.s.journey.kits>0 and g.s.d<r.place and (r.place-g.s.d)*60/g.velocity()<r.at-g.s.clock
+
+func messages(r):
+ var v=g.book.view
+ var n=g.ui
+ v.button(377,81,88,36,"更早",scroll.bind(5),false,offset+5<r.messages.size(),"left",13)
+ v.button(472,81,88,36,"更新",scroll.bind(-5),false,offset>0,"right",13)
+ if r.messages.is_empty():
+  g.cabin.picture(n,"cargo",5,Rect2(259,259,73,80))
   for j in 19:
-   var wave=(4+absf(sin(j*2.7+g.menu_clock*3))*14) if not g.reduced else 6
-   g.box(g.ui,236+8*j,start+height*0.68-wave*0.5,4,wave,g.BRASS)
-  g.ui_type(311,start+height*0.68+34,"正在搜索附近的车载电台…" if r.messages.is_empty() else "频道畅通，等待下一条消息",14,g.ASH,false,0.5)
+   var wave=(4+absf(sin(j*2.7+g.menu_clock*3))*11) if not g.reduced else 6
+   g.box(n,232+7*j,371-wave*0.5,3,wave,g.BRASS)
+  v.text(296,414,"正在搜索附近的车载电台…",14,g.ASH,false,0.5)
+  return
  for i in mini(5,r.messages.size()-offset):
   var m=r.messages[i+offset]
-  var y=139+i*88
+  var y=143+i*87
   var c=g.BRASS if m[0]=="一路向北" else g.JADE
-  if i:g.box(g.ui,119,y-3,457,1,g.IRON)
-  var id={"一路向北":0,"修车铺老葛":1,"小林":2,"公路广播":3,"你":4}.get(m[0],3)
-  if i==0 and offset==0:g.box(g.ui,34,y+13,2,54,c)
-  if id==4:g.profiles.head(g.ui,g.profiles.clean(g.s.get("driver95",[])),75,y+11,61)
-  elif id<3:g.habitat.portrait(g.ui,[2,3,1][id],Rect2(45,y+11,60,61))
-  else:g.cabin.picture(g.ui,"friends",id,Rect2(45,y+11,60,61),true)
-  g.ui_type(119,y+24,m[0],15,c,true)
-  g.numeral(573,y+24,"%.2f km    %02d:%02d"%[m[2],int(m[3])/60,int(m[3])%60],14,g.ASH,1)
-  var body=str(m[1])
-  var split_at=31
-  if body.length()>31:
-   for pos in range(30,14,-1):
-    if body.substr(pos,1) in ["。","！","？","，","；"]:
-     split_at=pos+1
-     break
-   split_at=maxi(split_at,body.length()-31)
-   if body.substr(split_at,1) in ["。","！","？","，","；"]:split_at-=1
-  g.ui_type(119,y+47,body.left(split_at),14,g.IVORY)
-  if body.length()>split_at:g.ui_type(119,y+67,body.substr(split_at),14,g.IVORY)
- var hero=Rect2(630,85,303,135)
- g.cabin.panorama(g.ui,"radio",hero,Vector2(0.12,0.5))
- g.skin.mist(hero,Color("190f1a00"),Color("100b18fa"))
- g.skin.mist(Rect2(630,164,303,56),Color("190f1a00"),Color("100b18ed"))
- g.ui_type(644,205,"北向的灯",17,g.IVORY,true)
- g.numeral(787,205,"%.1f km"%r.km,15,g.IVORY,0.5)
- g.ui_type(910,205,"信任  %d"%r.trust,14,g.BRASS,true,1)
- var title=["正在搜台","旧桥路况","路牌交换","紧急求援","等待回信","路上重逢","沿途消息","最后一箱水"][r.phase]
- g.ui_type(647,256,title,19,g.FIRE if r.phase==3 else g.IVORY,true)
- if r.phase in [2,3,5,7]:
-  g.ui_type(917,256,"剩余 %d 秒"%maxi(0,ceili(r.at-g.s.clock)),14,g.BRASS,false,1)
- var info="继续行驶，留意频道里的新消息。"
- match r.phase:
+  var who={"一路向北":0,"修车铺老葛":1,"小林":2,"公路广播":3,"你":4}.get(m[0],3)
+  if i==0 and offset==0:
+   v.ink(Rect2(24,y,538,82),Color("20232c"))
+   g.box(n,24,y,2,82,c)
+  else:v.line(99,y-3,453,Color("353541"))
+  if who==4:g.profiles.head(n,g.profiles.clean(g.s.get("driver95",[])),61,y+14,49)
+  elif who<3:g.habitat.portrait(n,[2,3,1][who],Rect2(37,y+16,48,48))
+  else:g.cabin.picture(n,"friends",who,Rect2(37,y+16,48,48),true)
+  v.text(99,y+24,m[0],14,c,true)
+  g.numeral(547,y+24,"%.2f km    %02d:%02d"%[m[2],int(m[3])/60,int(m[3])%60],12,g.ASH,1)
+  v.prose(99,y+47,str(m[1]),444,13,g.IVORY,20)
+
+func rescue(r):
+ var v=g.book.view
+ var gap=maxf(0,r.place-g.s.d)
+ v.fit(605,290,"约定点 %.2f km   ·   还差 %.2f km   ·   停车 5 秒"%[r.place,gap],314,13,g.ASH)
+ var action="承诺赴约"
+ if r.promised:action="已留维修包"
+ elif g.s.d>=r.place:action="已驶过"
+ elif g.s.journey.kits<=0:action="缺维修包"
+ elif not can_commit():action="来不及赴约"
+ var choices=[
+  [["kit",0],"维修包 ×1    信任 +60",action,"commit",can_commit(),"按时到达才生效。若改用其他救援方式，会退还维修包。"],
+  [["item",7],"零件 ×3       信任 +40","送出零件","send",g.s.inv[7]>=3,"远程修好散热管，不用停车。"],
+  [["mark","radio"],"免费转播      信任 +25","请老葛来","relay",true,"让修车铺老葛接应，无需消耗物资。"],
+  [["mark","turn"],"失约            信任 −10" if r.promised else "不消耗物资","放弃赴约" if r.promised else "这次略过","pass",true,"跳过这次救援。"]]
+ for i in 4:
+  var entry=choices[i]
+  var y=307+51*i
+  v.gift_icon(entry[0],618,y+19,26)
+  v.fit(639,y+24,entry[1],155,13,g.IVORY)
+  v.button(800,y,119,40,entry[2],act.bind(entry[3]),i==0,entry[4],"",14,entry[5])
+
+func exchange(r):
+ var v=g.book.view
+ var s=g.s
+ var phase=r.phase
+ var info="继续行车，有新消息时按 P 查看。"
+ var label=""
+ var enabled=true
+ var fn
+ match phase:
+  1:
+   var replied=s.east98.flashed
+   info="已回应，留意下一条路况。" if replied else "闪两下车灯，让对方看见你。"
+   label="已回应" if replied else "闪灯回应"
+   enabled=not replied
+   fn=g.east.flash_lamps
+   v.gift_icon(["mark","radio"],622,331,29)
+   v.text(646,336,"信任 +5",14,g.JADE,true)
   2:
-   info="已交换，可在装甲页安装路牌。" if r.trade else "用 2 零件换 1 块旧路牌贴片。"
-   g.slab(Rect2(645,318,271,43),act.bind("trade"),"交换路牌",true,not r.trade and g.s.inv[7]>=2)
-  3:
-   info="距约定点 %.2f km  ·  现场停车 5 秒"%maxf(0,r.place-g.s.d)
-   var can=(r.place-g.s.d)*60/g.velocity()<r.at-g.s.clock and g.s.d<r.place and g.s.journey.kits>0
-   var action="赴约  ·  1 维修包"
-   if r.promised:action="已承诺赴约"
-   elif g.s.d>=r.place:action="已驶过约定点"
-   elif g.s.journey.kits<=0:action="缺少维修包"
-   elif not can:action="预计无法及时抵达"
-   g.slab(Rect2(645,315,271,40),act.bind("commit"),action,true,can and not r.promised)
-   g.slab(Rect2(645,362,271,40),act.bind("send"),"远程送出 3 零件",false,g.s.inv[7]>=3)
-   g.slab(Rect2(645,409,271,40),act.bind("relay"),"转播坐标")
-   g.slab(Rect2(645,456,271,40),act.bind("pass"),"这次无法帮忙")
-  5:g.slab(Rect2(645,318,271,43),act.bind("share"),"回应车灯  ·  同行",true)
-  7:g.slab(Rect2(645,318,271,43),act.bind("water"),"帮忙换滤芯  ·  2 零件",true,g.s.inv[7]>=2)
- if r.phase==1 and g.s.has("east98"):
-  var flashed=g.s.east98.flashed
-  g.slab(Rect2(645,318,271,43),g.east.flash_lamps,"车灯已回应" if flashed else "闪两下车灯   ·   信任 +5",true,not flashed)
- if r.phase in [0,2,4,6] and not r.met:
-  if r.phase==2:
-   g.skin.light(777,433,167,111,g.BRASS,0.13)
-   g.armor_shop.plate(g.ui,Rect2(721,398,118,70),[1,43])
-  elif r.phase!=0:
-   g.cabin.picture(g.ui,"friends",0,Rect2(699,328,155,146),true)
-  else:g.cabin.picture(g.ui,"cargo",4,Rect2(680,323,194,134))
- if r.phase>=5 and r.offer and not g.s.home90.wrench:
-  g.slab(Rect2(645,383,271,40),act.bind("adopt"),"接受托付  ·  领养扳手",false,true,"heart",14)
- if r.phase>=5:
-  g.ui_type(648,461,"旧桥记录  /  "+r.outcome,15,g.BRASS,true)
-  g.ui_type(648,491,"接应人  "+r.witness+"    ·    %.2f km"%r.place,14,g.ASH)
- if r.phase==7:info="两份零件修滤芯，稍后收到一瓶药。"
- if r.phase==4:info="等待回音，信号断开不代表遇难。"
- g.ui_type(647,289,info,14,g.ASH)
- g.box(g.ui,646,517,271,1,g.IRON)
- g.ui_type(647,551,"北向同行  ·  伤害 +5%" if r.trust>=60 else "信任 60 开启同行支援",15,g.JADE if r.trust>=60 else g.ASH)
+   info="已交换，按 G 查看装甲贴片。" if r.trade else "用零件换贴片，装上后能挡住伤害。"
+   v.gift_icon(["item",7],619,331,28)
+   v.text(640,336,"×2   →",14,g.ASH)
+   g.armor_shop.plate(g.ui,Rect2(699,319,40,24),[1,g.armor_shop.LIMIT[1]])
+   v.text(745,336,"蓝路牌 ×1     信任 +20",13,g.JADE,true)
+   enabled=not r.trade and s.inv[7]>=2
+   label="已交换" if r.trade else ("交换路牌" if enabled else "还差 %d 零件"%(2-s.inv[7]))
+   fn=act.bind("trade")
+  4:
+   info="等待回音，回到公路继续行驶。"
+   v.gift_icon(["mark","repair"],622,331,29)
+   v.text(647,336,r.outcome,14,g.JADE,true)
+  5:
+   info="回应车灯，和「一路向北」结伴。"
+   label="回应车灯"
+   fn=act.bind("share")
+   v.gift_icon(["item",9],622,331,28)
+   v.text(646,336,"食物 ×2     信任 +%d"%mini(25,100-r.trust),14,g.JADE,true)
+  6:
+   info="滤芯已修好，等小林送来药品。" if r.water>0 else "继续行车，留意同伴的下一条消息。"
+   if r.water>0:
+    v.gift_icon(["item",10],622,331,28)
+    v.text(646,336,"下次补给    药品 ×1",14,g.JADE,true)
+  7:
+   info="帮小林修滤芯，下次补给送药品。"
+   v.gift_icon(["item",7],619,331,28)
+   v.text(640,336,"零件 ×2    →",14,g.ASH)
+   v.gift_icon(["item",10],757,331,28)
+   v.text(779,336,"药品 ×1",14,g.JADE,true)
+   label="帮忙换滤芯" if s.inv[7]>=2 else "还差 %d 零件"%(2-s.inv[7])
+   enabled=s.inv[7]>=2
+   fn=act.bind("water")
+ v.fit(606,291,info,313,14,g.ASH)
+ if label!="":v.button(604,361,316,41,label,fn,true,enabled,"",14)
+ if phase>=5 and r.offer and not s.home90.wrench:
+  v.button(604,409,316,39,"领养扳手",act.bind("adopt"),false,true,"heart",14,"带它回家园，不消耗物资")
+ if phase>=5:
+  v.fit(606,489,"旧桥记录     "+r.outcome+"    /    "+r.witness,313,13,g.ASH)
+
+func draw():
+ var r=g.s.radio90
+ var v=g.book.view
+ r.new=0
+ if r.phase==3 and r.read_at<0:r.read_at=g.s.clock
+ v.header("公路频道","车友消息   /   单机","radio")
+ messages(r)
+ var n=g.ui
+ v.ink(Rect2(586,143,350,439),Color("1b1d28"))
+ var hero=Rect2(586,143,350,88)
+ g.cabin.panorama(n,"radio",hero,Vector2(0.12,0.5))
+ g.skin.mist(hero,Color("190f1a00"),Color("10111af1"))
+ v.text(605,214,"北向的灯",15,g.IVORY,true)
+ g.numeral(918,214,"%.2f km"%r.km,14,g.IVORY,1)
+ var title=["正在搜台","旧桥路况","路牌交换","紧急求援","等待回信","路上重逢","沿途消息","最后一箱水"][r.phase]
+ v.text(605,262,title,16,g.FIRE if r.phase==3 else g.IVORY,true)
+ if r.phase in [1,2,3,5,7]:
+  v.text(918,261,"剩余 %d 秒"%maxi(0,ceili(r.at-g.s.clock)),13,g.BRASS,false,1)
+ if r.phase==3:rescue(r)
+ else:exchange(r)
+ v.line(604,518,315)
+ v.text(605,546,"信任  %d"%r.trust,14,g.JADE if r.trust>=60 else g.IVORY,true)
+ v.text(917,546,"同行支援    伤害 +5%" if r.trust>=60 else "满 60 解锁伤害 +5%",13,g.JADE if r.trust>=60 else g.ASH,false,1)
+ g.box(n,605,559,312,4,g.IRON)
+ g.box(n,605,559,312*clampf(r.trust/60.0,0,1),4,g.JADE)

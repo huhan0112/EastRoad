@@ -7,11 +7,19 @@ const PAVEMENT=["e9c9bc","e7a7b0","9aabb3","cadfff","eb9972","ceaeff","d890b6","
 var sheets=[]
 var asphalt
 var atelier
+# Headless visual checks need original pixels, even with imports present.
+# Decode the source PNG in memory. Exported games keep using imported textures.
+static func source_png(path):
+ var image=Image.new()
+ var error=image.load_png_from_buffer(FileAccess.get_file_as_bytes(path))
+ if error!=OK:push_error("Cannot decode "+path+": "+error_string(error))
+ return image
+
 func load_art(name):
  var path="res://assets/"+name+".png"
  var checking="--verify97" in OS.get_cmdline_user_args()
  if not FileAccess.file_exists(path) or (not checking and FileAccess.file_exists(path+".import")):return load(path)
- var img=Image.load_from_file(path)
+ var img=source_png(path)
  if name.begins_with("series/") and img.get_width()<1000:img.generate_mipmaps()
  var tex=ImageTexture.create_from_image(img)
  if checking:tex.set_meta("check_source97",path)
@@ -36,6 +44,26 @@ func horizon(node,area,scroll,detour,opacity=1.0):
  if detour!=null:
   node.draw_texture_rect_region(detour,Rect2(-12,37,1224,220),Rect2(roundi(212*drift),310,1324,238),tint)
  else:sky(node,area,Rect2(-12,37,1224,220),drift,tint)
+# Keep the distant landmarks readable while the guardrail and the tyres
+# share a single travel clock. Mirror alternate tiles at the atlas insets.
+func combat_road(node,area,scroll):
+ var band=[5,689,5,345,5,689][area]
+ var tone=Color(["cba59b","bcaabc","94adb0","d9e4ff","ec9986","ada2d6"][area])
+ var width=748
+ var edge=-roundi(fposmod(scroll,width*2))
+ var rail=-roundi(fposmod(scroll*0.68,width*2))
+ node.dash.mist(Rect2(-12,261,1224,65),Color("13142100"),Color("10101dda"))
+ for j in 4:
+  var span=-width if j%2 else width
+  var rx=rail+j*width
+  var x=edge+j*width
+  if rx<1212 and rx+width> -12:
+   node.draw_texture_rect_region(asphalt,Rect2(rx,297,span,38),Rect2(7,band,1522,103),tone.darkened(0.19))
+  if x<1212 and x+width> -12:
+   node.draw_texture_rect_region(asphalt,Rect2(x,334,span,94),Rect2(7,band+103,1522,226),tone)
+ node.dash.mist(Rect2(-12,300,1224,122),Color("140e2021"),Color("120f225c"))
+ if not node.reduced:node.motion.verge(area,scroll*0.68,false,314)
+
 func road(node,area,scroll,ms,quiet,pen,detour=null):
  var band=1 if area in [3,13] else (2 if area in [5,6,11,15] else 0)
  horizon(node,area,scroll,detour)

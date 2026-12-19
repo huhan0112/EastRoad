@@ -66,6 +66,7 @@ func review(uid):
 func equip(uid):
  if g.s.dead or g.combat() or not g.gear_idx.has(uid) or uid in g.s.slots:return
  g.wear(uid)
+ if uid in g.s.slots:b.coach.learn(b.coach.EQUIP,true)
  g.swap=0.6
  g.chrome_dirty=true
  if g.recent_loot.get("id",0)==uid:
@@ -217,7 +218,8 @@ func road_drop():
   g.dash.mist(r.grow(-3),Color(c,0.16 if hot else 0.09),Color(c,0),true)
   icon(g,item,454,y+9,66)
   g.label82(523,y+33,g.Loot.GRADES[item.grade]+" · "+g.Loot.name_of(item),16,c)
-  b.view.road_text(523,y+60,caption(item),166,14,PAPER)
+  var teach=b.data().guide and not b.coach.knows(b.coach.EQUIP)
+  b.view.road_text(523,y+60,"点图对比，按 V 快速装上" if teach else caption(item),166,13,PAPER)
   if hot:g.cockpit.hover_label(g,589,y+89,"查看战利品和当前装配对比")
   g.road_hits.push_front([detail,review.bind(item.id)])
   g.road_btn(688,y+22,106,41,"装上 V",equip.bind(item.id),"",true,true,15)

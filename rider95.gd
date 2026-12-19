@@ -45,7 +45,7 @@ var identity=[]
 var pieces=[]
 
 func pixels(tex):
- var im=Image.load_from_file(tex.get_meta("check_source97")) if tex.has_meta("check_source97") else tex.get_image()
+ var im=preload("res://scenery.gd").source_png(tex.get_meta("check_source97")) if tex.has_meta("check_source97") else tex.get_image()
  if im.is_compressed():im.decompress()
  if im.has_mipmaps():im.clear_mipmaps()
  if im.get_format()!=Image.FORMAT_RGBA8:im.convert(Image.FORMAT_RGBA8)

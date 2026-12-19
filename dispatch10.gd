@@ -54,7 +54,6 @@ const SUPPLY_LINES=[
  ["老周把油桶滚过来了","大黄守着整整一箱弩箭"],["小满捎来一袋子弹","听见车铃了吗，油到了"],
  ["老师送了半桶油","孩子们把弩箭扎成了一捆"],["补给压在红手套底下","苏医生把油桶焐热了"],
  ["炉工送来一箱新弹壳","老葛往油桶上刻了个满字"],["末班车给你留了半桶油","两声喇叭，老周送弹药来了"]]
-const REWARDS=["首通装置","制动盘 ×1","破片弹仓 ×1","救援车队","信号棒 ×2"]
 var b
 var g
 var active=false
@@ -83,6 +82,7 @@ func ready_count():
   if ready(i):n+=1
  return n
 func relevant():
+ if b.data().pinned and ready(b.data().pinned):return b.data().pinned
  for i in 5:
   if ready(i):return i
  return b.data().pinned
@@ -99,37 +99,64 @@ func pin(id):
  g.chrome_dirty=true
  g.save_game()
 
+# The list displayed on a letter is also the payout. Keep item, module and
+# combat supply IDs in separate namespaces (the repair kit is not medicine).
+func rewards(id):
+ var intel=["intel",0,6+b.area()*3]
+ match id:
+  0:return [["item",7,12+6*b.area()],["item",8,2],["kit",0,1]]
+  1,2:return [["mod",4 if id==1 else 1,1],intel]
+  3:return [["item",12,20],["item",6,36],["support",0,1],intel]
+  4:return [["stock",1,2],["kit",0,1],intel]
+ return []
+
+func gift_name(slot):
+ var i=slot[1]
+ match slot[0]:
+  "item":return g.item_name(i)
+  "kit":return "维修包"
+  "mod":return b.rack.PARTS[i]
+  "stock":return b.rack.SUPPLY[i]
+  "intel":return "情报"
+  "support":return "车队增援"
+ return ""
+
+func gift_label(slot,preview=true):
+ if slot[0]=="mod" and preview and b.rack.level(slot[1])==5:return "碎料 ×5"
+ var name=gift_name(slot)
+ if slot[0]=="support":return name
+ if slot[0]=="intel":return name+" +%d"%slot[2]
+ return name+" ×%d"%slot[2]
+
+func reward(i):
+ var labels=[]
+ for entry in rewards(i):labels.append(gift_label(entry))
+ return "   ".join(labels)
+
 func claim(id):
  if not b.valid() or id<0 or id>4 or not ready(id):return
  var z=b.row()
+ var payout=reward(id)
  z.claims[id]=true
- if id==0:
-  g.s.inv[7]+=12+6*b.area()
-  g.s.inv[8]+=2
-  g.s.journey.kits+=1
- elif id==1:b.rack.add(4,1)
- elif id==2:b.rack.add(1,1)
- elif id==3:
-  z.rescued=true
-  g.s.inv[12]+=20
-  g.s.inv[6]+=36
-  b.post(NAMES[b.area()],AFTER[b.area()])
- else:
-  b.data().stock[1]+=2
-  g.s.journey.kits+=1
- if id>0:b.add_signal(6+b.area()*3)
+ for slot in rewards(id):
+  var index=slot[1]
+  var count=slot[2]
+  match slot[0]:
+   "item":g.s.inv[index]+=count
+   "mod":b.rack.add(index,count)
+   "stock":b.data().stock[index]+=count
+   "kit":g.s.journey.kits+=count
+   "intel":b.add_signal(count)
+   "support":
+    z.rescued=true
+    b.post(NAMES[b.area()],AFTER[b.area()])
  if id in [1,2,4]:
   b.post(["","老葛","阿遥","","小林"][id],RESPONSES[b.area()][[1,2,4].find(id)])
  if id==b.data().pinned:b.data().pinned=0
  g.chrome_dirty=true
  g.mixer98.cue("stamp")
- g.banner("已领取  ·  "+reward(id))
+ g.banner("已领取  ·  "+payout)
  g.save_game()
-
-func reward(i):
- if i==0:return "零件 ×%d　核心 ×2　维修包 ×1"%(12+6*b.area())
- if i==3:return "每 4 km 补给弹药与能源   ·   战斗增援"
- return REWARDS[i]+("　维修包 ×1" if i==4 else "")+"　情报 +%d"%(6+b.area()*3)
 
 func rescue_ready():
  var z=b.row()
@@ -172,14 +199,16 @@ func goal(id):
    return "定位"+b.GATES[a]+"　%d / %d 情报"%[b.signal_count(),b.need(a)]
   1,2:return "清理"+b.name_at(id+1)+"　%d / %d"%counts(id)
   3:return "护送车队通过险路" if rescue_ready() else rescue_condition()
-  _:return "打断敌人攻击　%d / %d"%counts(id)
+  _:return "成功反制　%d / %d"%counts(id)
 
 func brief(id):
  var a=b.area()
  match id:
   0:
    if b.won(a):return [WORLD[a],"旧路上的朋友还在等你。" if a==5 else "可以前往"+b.REGIONS[a+1]+"了。"]
-   return [b.MSG[a][1],b.GUIDE[a]]
+   if b.seen_gate():return [b.MSG[a][1],b.GUIDE[a]]
+   if not b.row().post:return [b.MSG[a][1],"到"+b.name_at(1)+"清理据点，再去修理点或巢穴收集情报。"]
+   return [b.MSG[a][1],"行车、清敌和完成委托都能收集情报。攒满后就能挑战关口。"]
   3:return [AFTER[a] if b.row().escort else BEFORE[a],"车队会沿途支援你。" if b.row().escort else "护住后车。追兵扑击前按 E。"]
   _:
    var j=[1,2,4].find(id)
@@ -191,12 +220,12 @@ func objective():
  var d=b.data()
  var s=g.s
  var a=b.area()
- if d.guide and s.n==0:return ["拾回尾弩","靠近橙色补给箱，按 E 拾取",0]
+ if d.guide and s.n==0:return ["拾回尾弩","车会自动前进。到橙色箱子旁按 E。",0]
  if d.guide and s.n<=2 and not g.east.armed():
   if s.inv[0]>0:return ["装好尾弩","点击这里装备，自动射击追兵",7]
   return ["找到备用武器","下一座服务站有备用尾弩",0]
  if d.guide and s.n==1:
-  if g.east.ready_upgrade():return ["第一次改装","按 U 选一项改装，或继续行驶",8]
+  if g.east.ready_upgrade():return ["第一次改装    U","选择一项强化，或沿公路继续行驶。",8]
   return ["击退第一只雾犬","尾弩自动射击，扑击前按 E",0]
  if d.guide and s.n==2:return ["在服务站接人","见到小林后按 E，补给并恢复菜园",0]
  if not g.east.armed() and (s.inv[0] or s.inv[1]):return ["检查武器与弹药","点击这里补充弹药或装上武器",7]

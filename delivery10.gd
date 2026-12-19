@@ -36,6 +36,7 @@ var g
 var b
 var view=View.new()
 var selected=0
+var controls=false
 var off_at=-50.0
 var last_save=-1.0
 var events=[]
@@ -49,7 +50,15 @@ func init(owner):
 func active():return b.valid() and g.s.event=="急送" and not b.data().get("express",{}).is_empty()
 func data():return b.data().express
 func records():return b.row().freight
+func waiting():return active() and (data().hold or controls)
+func help():
+ if not active():return
+ controls=not controls
+ g.road_hits.clear()
+ g.queue_redraw()
+
 func reset():
+ controls=false
  events.clear()
  off_at=-50.0
  result_at=-10.0
@@ -98,7 +107,7 @@ func select_ready():selected=next_stage()
 func fee(stage):return [0.36,0.44,0.52][stage]
 func travel_time(stage):return [22,29,36][stage]+b.area()*2
 func choose_lane(which):
- if not active() or g.paused:return
+ if not active() or g.paused or controls:return
  var h=data()
  if h.hold or which<0 or which>2 or which==h.lane:return
  h.lane=which
@@ -137,6 +146,9 @@ func pulse():
  g.chrome_dirty=true
 
 func key(code):
+ if controls or code==KEY_F1:
+  if code in [KEY_F1,KEY_ESCAPE,KEY_SPACE,KEY_ENTER,KEY_KP_ENTER]:help()
+  return
  if code==KEY_SPACE:
   if not data().hold or g.paused:g.pause_run()
  elif code==KEY_ESCAPE:cancel()
@@ -148,8 +160,8 @@ func key(code):
  g.queue_redraw()
 
 func road(stage,area,risk):
- # Every beat has at least one clear lane. Keep the signal stream local
- # so incidental drawing/sound RNG cannot change an in-progress layout.
+ # Each row keeps the legacy [time, lane 0, lane 1, lane 2] format and
+ # exactly one safe lane. The lane sequence is deterministic and previewable.
  var rng=RandomNumberGenerator.new()
  rng.seed=93603+area*817+stage*53+risk*109
  var rows=[]
@@ -157,29 +169,53 @@ func road(stage,area,risk):
  var last=1
  var coins=0
  var n=travel_time(stage)
- var interval=[1.55,1.29,1.07][stage]-minf(0.23,0.023*area+0.046*risk)
+ var interval=[1.62,1.17,0.91][stage]-minf(0.18,0.018*area+0.035*risk)
  for j in n:
   var lane=last
-  if j!=0:
-   lane=(last+rng.randi_range(1,2))%3
-   if rng.randf()<0.16:lane=last
+  if j==0:
+   lane=0 if stage==0 else 1
+  elif stage==0 and j<5:
+   lane=[1,2,1,0][j-1]
+  else:
+   var hop=1
+   if stage==2 and j%5 in [2,3]:hop=2
+   elif stage==1 and j%6==3:hop=2
+   elif rng.randf()<0.25:hop=2
+   lane=(last+hop)%3
   var row=[t,-1,-1,-1]
-  var extras=[0,1,2]
-  extras.erase(lane)
-  if rng.randf()<0.5:extras.reverse()
-  var primary=3
-  if j%7==4:primary=5
-  elif j%6==3:primary=4
-  elif stage>0 and j%9==5:primary=8
-  if j==n-1:primary=3
-  row[lane+1]=primary
-  if primary==3:coins+=1
-  if j>0:
-   row[1+extras[0]]=rng.randi_range(0,mini(2,area+stage+1))
-   if j>3 and (j%4==0 or rng.randf()<0.25+stage*0.13+area*0.04+risk*0.05):row[1+extras[1]]=rng.randi_range(0,2)
+  var other=[0,1,2]
+  other.erase(lane)
+  if j%7==4:row[lane+1]=5
+  elif j%6==3:row[lane+1]=4
+  elif stage>0 and j%9==5:row[lane+1]=8
+  else:row[lane+1]=3
+  # The first few gates teach one action at a time: reach the high blue box,
+  # then face a red roadblock with a clear dodge lane and a pulse option.
+  if stage==0 and j==0:
+   row[1]=3  # Empty alternatives let the first missed box teach without damage.
+  elif stage==0 and j==1:
+   row[1]=0
+   row[2]=3
+   row[3]=1
+  elif stage==0 and j==2:
+   row[1]=2
+   row[2]=1
+   row[3]=3
+  elif stage==0 and j==3:
+   row[1]=0
+   row[2]=3
+   row[3]=2
+  else:
+   row[other[0]+1]=rng.randi_range(0,mini(2,area+stage+1))
+   row[other[1]+1]=rng.randi_range(0,mini(2,area+stage+1))
+  for col in range(1,4):
+   if row[col]==3:coins+=1
   rows.append(row)
-  var stride=interval*(1.13 if j<4 else 1.0)*rng.randf_range(0.94,1.11)
-  if j%8==7:stride+=0.46
+  var stride=interval*rng.randf_range(0.96,1.04)
+  if j<4:stride=maxf(stride,1.46)
+  elif stage>0 and j%8 in [3,4,5]:stride*=0.82
+  elif j%8==7:stride+=0.42
+  stride=maxf(stride,0.68)
   t+=stride
   last=lane
  return [rows,coins,rows.back()[0]+1.1]
@@ -205,8 +241,10 @@ func begin():
  b.data().receipt={}
  b.data().express={"stage":selected,"risk":risk,"rows":chart[0],"next":0,"lane":1,"target":need,"boxes":0,"guard":guard,"armor":guard,"chain":0,"best":0,
  "saves":0,"cells":0,"count":cargo,"coins":0,"bumps":0,"rush":0,"boost":0.0,"drive":1.0,"go":1.55,"start":s.clock,
- "pos":1.0,"hold":true,"cool":0.0,"barrier":0.0,"duration":s.left,"speed":436+selected*44+12*a+10*risk}
+  "pos":1.0,"hold":true,"cool":0.0,"barrier":0.0,"duration":s.left,"speed":436+58*selected+12*a+10*risk}
  s.event="急送"
+ controls=false
+ b.coach.learn(b.coach.RUN)
  b.data().recovered=false
  off_at=-50.0
  last_save=0.0
@@ -230,7 +268,7 @@ func begin():
 func tick(dt):
  var s=g.s
  var h=data()
- if h.hold or g.paused:return
+ if h.hold or controls or g.paused:return
  h.pos=move_toward(h.pos,float(h.lane),dt*(6.0 if s.k==2 else 5.35))
  if h.go>0.0:
   h.go=maxf(0.0,h.go-dt)
@@ -275,9 +313,9 @@ func cross(tile,lane):
    h.chain+=1
    if h.barrier>0.48:
     h.cool*=0.45
-    caption="精准撞开"
+    caption="精准撞开   零件 +2"
     h.coins+=1
-   else:caption="撞开"
+   else:caption="撞开   碎料 +1"
    g.mixer98.cue("snap")
    g.strike_fx(1.5)
   else:
@@ -331,6 +369,8 @@ func finish(success,reason=""):
  var h=data()
  var a=b.area()
  var stage=h.stage
+ var crashed=not success and reason=="护板全部破损"
+ if crashed:reason="撞上红色路障，护板破损"
  var score=stars(h) if success else 0
  var new=records()[stage]==0 and success
  var increase=maxi(0,score-records()[stage])
@@ -362,7 +402,10 @@ func finish(success,reason=""):
   recap.intel=intel
   g.mixer98.cue("horn" if new else "stamp")
  else:
-  recap.hint=["急送未抵达，随车装备已保留。","瞄准蓝箱换道，遇到路障按 E 撞开。",7]
+  var tip="盯住蓝箱，提前换道。收满 %d 箱就能交货。"%h.target
+  if crashed:tip="避开红色路障，来不及换道时在撞上前按 E。"
+  elif reason=="中途折返":tip="按 Esc 可暂时停车，再按 E 继续。"
+  recap.hint=["下次先保住护板。" if crashed else ("已结束本次急送。" if reason=="中途折返" else "蓝箱数量不足。"),tip,7]
   g.fx.sound("metal")
  d.receipt=recap
  d.express={}

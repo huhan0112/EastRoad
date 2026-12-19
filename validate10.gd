@@ -41,6 +41,7 @@ static func valid(s):
  if not s.has("east98") or not s.has("journey") or not s.has("route"):return false
  if not index(d.get("area"),5) or not index(d.get("pinned"),4) or not index(d.get("risk"),3):return false
  if not flags(d,["guide","arm","recovered","assist"]):return false
+ if not index(d.get("guide_seen",0),preload("res://coach10.gd").ALL):return false
  if typeof(d.get("cinema",true))!=TYPE_BOOL or not index(d.get("charge",0),4):return false
  if not counts(d,["tokens","streak","dry","gather","seen","stage"]):return false
  if not array(d.get("zones"),6) or not array(d.get("parts"),15) or not array(d.get("stock"),3) or not array(d.get("slots"),3):return false

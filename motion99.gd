@@ -527,7 +527,7 @@ var seen_at=-10.0
 var switched=-10.0
 var last_selection=-1
 
-func verge(area,scroll,near=false):
+func verge(area,scroll,near=false,shoulder=288):
  if area in [6,7,8,9] or (not g.demo and g.choice()) or (g.reduced and near):return
  var interval=1780.0 if near else 842.0
  var distance=scroll*(1.33 if near else 1.0)
@@ -543,7 +543,7 @@ func verge(area,scroll,near=false):
   if not near and not g.demo and g.east.salvage.visible() and absf(g.east.salvage.x()-x)<184:continue
   var w=[66,134,111,107,130,113][idx]*(1.48 if near else 1.0)
   var height=roundf(w*203/316.0)
-  var y=(439 if idx!=0 else 457) if near else 288
+  var y=(439 if idx!=0 else 457) if near else shoulder
   if near:y=maxf(y,392+height)
   var dest=Rect2(roundf(x-w*0.5),y-height,roundi(w),height)
   var src=Rect2(idx%3*316,int(idx/3)*203,316,203)

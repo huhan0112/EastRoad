@@ -123,6 +123,7 @@ func use(i):
    s.inv[6]+=32
    s.inv[12]+=18
  d.stock[i]-=1
+ b.coach.learn(b.coach.ITEMS[i])
  fight.item_cd=4.0
  g.fx.sound("loot")
  g.drops.append([Vector2(g.cx,305),SUPPLY[i],g.JADE,0.0])

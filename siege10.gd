@@ -76,6 +76,14 @@ func ready():
   if f.hp>0 and f.age>0.40:return true
  return false
 
+# Caps are fractions of full health, so a weakened target can still be finished.
+# Resolve after exposed-weakness effects. A signal stick can boost an uncapped hit.
+func volley_cap(foe,main):
+ if foe.boss:return 0.10
+ if b.hunt.leader(foe):return 0.18
+ if leader(foe):return 0.46 if main else 0.32
+ return 0.64 if main else 0.42
+
 func fire():
  if not ready():return
  var h=a.state()
@@ -86,24 +94,27 @@ func fire():
     f=visible
     break
  b.data().charge=0
+ b.coach.learn(b.coach.VOLLEY)
  h.burst=0.62
  h.buff=maxf(3.0,h.buff)
- h.flare=maxf(2.3,h.flare)
  flash_at=g.t
  bullets.clear()
  g.mixer98.cue("diesel")
  var base=(32+g.s.lv*7.0+g.dmg(0)*0.53+g.dmg(1)*0.69)*a.mastery()
- if h.special>0:interrupt()
+ if h.special>0:interrupt(true)
  var pos=Vector2(g.cx,clampf(g.vehicle_rect().position.y,195,315))
  for enemy in h.foes:
   if enemy.hp<=0 or enemy.age<0:continue
   var point=a.view.center(enemy)
   for k in (4 if enemy.id==f.id else 1):
    bullets.append([pos+Vector2((k-1)*13,-4),point+Vector2(4*k,-3*k),k*0.039])
-  var amount=base*(1.60 if enemy.boss else (1.10 if enemy.id==f.id else 0.79))
+  var main=enemy.id==f.id
+  var amount=base*(1.12 if enemy.boss else (0.72 if main else 0.48))
   if enemy.type==4:enemy.shock=4.5
-  a.hurt(enemy,amount,true,true)
+  a.hurt(enemy,amount,true,false,volley_cap(enemy,main))
   g.fx.impact(point,1 if point.x>pos.x else -1,"metal")
+ # This brief opening benefits follow-up shots, not the volley itself.
+ h.flare=maxf(1.6,h.flare)
  g.s.fire=minf(g.s.fire,0.18)
  g.s.machine=minf(g.s.machine,0.10)
  g.recoil=Vector2.ONE
@@ -111,7 +122,7 @@ func fire():
  a.sync_target()
  g.chrome_dirty=true
 
-func interrupt():
+func interrupt(by_volley=false):
  if not a.active():return
  var h=a.state()
  if h.special<=0:return
@@ -134,7 +145,7 @@ func interrupt():
  g.mixer98.cue("snap" if area in [0,1,4] else "shield")
  g.fx.impact(focus_point,1,"metal")
  g.drops.append([focus_point,["脱钩","碎甲","断巢","回流","炸膛","识破"][area],g.JADE,0.0])
- if area in [3,4]:a.hurt(king,(85+g.s.lv*8)*a.mastery(),false)
+ if not by_volley and area in [3,4]:a.hurt(king,(85+g.s.lv*8)*a.mastery(),false)
  g.strike_fx(3.8,true)
 
 func counter(f):

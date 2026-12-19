@@ -58,6 +58,7 @@ func ground():
  var crop=0.70 if key in ["glade","toll","garage","nest","dawnpass"] else 0.68
  bg(g,key,Rect2(-12,34,1224,401),crop)
  if key in ["plant","rail","school"]:g.motion.arena(["school","rail","plant"].find(key))
+ if not end:g.view82.combat_road(g,a,g.shift)
  else:
   g.dash.mist(Rect2(-12,303,1224,119),Color("12122100"),Color("1211249a"))
   g.box(g,-9,384,1220,2,Color("d4bd8133"))
@@ -450,15 +451,13 @@ func paint_ui():
   g.box(g,388,95,425*health,7,RED if h.weaken<=0 else SKY)
   for split in ([] if tracking else [0.32,0.68]):g.box(g,388+425*split,94,3,10,Color("2b1922"))
   var effect="钢索绷紧　·　对准绞盘" if h.link>0 else ("弱点暴露　%.1f 秒"%h.weaken if h.weaken>0 else "")
-  if h.flare>0:effect="信号棒　%.1f 秒"%h.flare
+  if h.flare>0:effect="目标易伤　%.1f 秒"%h.flare
   if h.special>0:
    battle.siege.tell()
   elif effect!="":
    g.dash.light(600,121,320,57,DARK,0.82)
    g.label82(600,129,effect,15,SKY if h.link<=0 else HONEY,0.5)
- elif not b.decoy.active() and h.foes.size()>1 and not g.mini and h.kind!=4 and b.data().guide and b.row().herd<5:
-  g.dash.mist(Rect2(436,49,322,63),Color("160e1edc"),Color("1a0c1900"))
-  g.label82(598,81,"点击敌人或按 Tab 切换目标",14,PAPER,0.5,false)
+ b.coach.draw_battle_tip()
  if h.spawn>0 and h.foes.is_empty() and not b.decoy.active():
   g.dash.light(602,194,379,119,DARK,0.87)
   g.label82(600,202,"第 %d 波"%[h.wave+1],23,PAPER,0.5)
@@ -597,13 +596,17 @@ func report():
    g.label82(698,239,caption if h.uid==0 else "装备已处理",18,PAPER)
    g.label82(698,265,"弩箭和子弹已补给",14,DIM)
   var extra=h.loot if h.kind in [5,6,7] or h.first else "补充弹药"
-  g.label82(621,312,"零件 +%d      核心 +%d"%[h.part,h.core],15,HONEY)
+  g.cockpit.icon(g,"parts",Vector2(633,306),27)
+  g.label82(652,311,"零件 +%d"%h.part,14,HONEY)
+  g.cockpit.icon(g,"core",Vector2(759,306),26)
+  g.label82(777,311,"核心 +%d"%h.core,14,HONEY)
   b.view.road_text(1147,312,extra,283,15,SKY,false,1)
  else:
   g.label82(620,116,h.reason,24,RED)
   var result="首领剩余 %d%%"%h.percent if h.kind==4 else "击退 %d 只"%h.kills
   if h.kind==7:result="收取 %d 箱"%h.boxes
-  g.label82(621,151,result+"    /    %.1f 秒    /    反制 %d 次"%[h.time,h.parry],15,DIM)
+  var metric="撞开路障" if h.kind==7 else "反制"
+  g.label82(621,151,result+"    /    %.1f 秒    /    %s %d 次"%[h.time,metric,h.parry],15,DIM)
   g.box(g,621,173,525,1,Color("544347"))
   b.view.road_text(621,210,h.hint[0],525,18,PAPER,true)
   b.view.road_text(621,242,h.hint[1],525,15,HONEY)

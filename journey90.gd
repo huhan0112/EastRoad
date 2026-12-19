@@ -129,7 +129,9 @@ func toggle_aux(i):
 func open_build():
  g.page(8)
  panel=1
-func switch(n):panel=n
+func switch(n):
+ panel=n
+ g.focus82=-1
 func convert(uid,index):
  if not g.gear_idx.has(uid):return
  var gear=g.gear_idx[uid]
@@ -140,68 +142,108 @@ func convert(uid,index):
  g.banner("改装完成  ·  "+g.Loot.base_name(gear))
  g.save_game()
 
+# The headline and the highlighted action must describe the same need.
+func advice():
+ var s=g.s
+ var d=s.journey
+ if d.refuel>0:return ["正在补能","回到公路继续补充，预计还需 %.1f 秒。"%d.refuel,""]
+ if s.inv[11]<=0:
+  if s.event!="":return ["能源耗尽","先处理当前事件，回到公路再补能。",""]
+  return ["能源耗尽","用下方储备补能，回公路等待。" if d.reserve>0.01 else "回公路点「求援补能」，消耗 10 点耐久。","fuel"]
+ if d.driver<35 or d.sick:return ["驾驶员需要治疗","用药恢复生命并治好疾病。" if can_heal() else "缺少药品，留意沿途补给和家园诊所。","heal"]
+ if d.food<20:return ["驾驶员饿了","吃一份食物，恢复 30 点饱食。" if s.inv[9] else "到服务站补给，或按 F 去菜园收食物。","eat"]
+ if s.hp<g.hpmax()*0.45:
+  if d.kits:return ["耐久偏低","使用维修包，修好车再挑战据点。","repair"]
+  return ["需要维修包","用 3 个零件制作一份维修包。" if s.inv[7]>=3 else "先收集零件，凑齐 3 个就能制作维修包。","kit"]
+ if s.gap<0.8:return ["黑雾逼近","回公路拉开雾距，暂时少停车。",""]
+ if s.inv[11]<2.4:return ["能源偏低","用储备补能，每份需停车 3 秒。" if d.reserve>0.01 else "储备已空，留意服务站或沿途商人。","fuel"]
+ return ["车况良好","护盾会在脱战后恢复。按 K 可设置自动维修。",""]
+
 func draw():
+ var v=g.book.view
+ v.header(["车辆状态","流派工坊","旅程报告"][panel],g.book.REGIONS[g.book.area()]+"   /   %.2f km"%g.s.d,"shield" if panel==0 else ("forge" if panel==1 else "map"))
+ for i in 3:
+  var tab=[0,2,1][i]
+  v.button(552+i*131,80,124,38,["车况","旅程报告","流派改装"][i],switch.bind(tab),panel==tab,true,["shield","map","forge"][i],14)
+ if panel==1:
+  build()
+  return
  var s=g.s
  var d=s.journey
  var r=d.report
  var sec=maxi(0,int(s.clock-r.time))
- g.box(g.ui,18,76,924,510,g.COAL)
- g.ui_type(40,114,"旅程日志" if not panel else "流派工坊",23,g.IVORY,true)
- g.numeral(193,112,"%02d : %02d : %02d"%[sec/3600,(sec/60)%60,sec%60],17,g.BRASS)
- for i in 2:g.slab(Rect2(650+i*137,87,128,35),switch.bind(i),["旅程报告","流派改装"][i],panel==i,true,"map" if i==0 else "forge",14)
- if panel:
-  build()
-  return
- var sky=Rect2(32,138,896,124)
- g.view82.sky(g.ui,g.area82(),sky)
- g.skin.mist(sky,Color("100b18de"),Color("130c1800"),true)
- g.skin.mist(sky,Color("10091800"),Color("170b1bd9"))
- g.profiles.person(g.ui,g.profiles.clean(s.get("driver95",[])),676,142,116)
- g.bind_hit(Rect2(624,139,104,122),g.profiles.open.bind(1),"编辑驾驶员形象")
- g.ui_type(48,168,g.SCENES[g.area82()]+"    本段里程",15,g.IVORY,true)
- g.numeral(46,225,"%.2f km"%(s.d-r.km),37,g.IVORY)
+ var hero=Rect2(24,143,912,150)
+ g.view82.sky(g.ui,g.area82(),hero)
+ g.skin.mist(Rect2(24,143,635,150),Color("100e1df5"),Color("120e1800"),true)
+ g.skin.mist(hero,Color("120b180c"),Color("120d1ce9"))
  var vehicle=g.art[g.car(s.k,g.stage())]
- var w=minf(257,93*vehicle.get_size().aspect())
+ var w=minf(225,81*vehicle.get_size().aspect())
  var h=w/vehicle.get_size().aspect()
- g.shadow(g.ui,Vector2(480,250),w*0.45,6)
- g.draw_vehicle(g.ui,Rect2(480-w/2,248-h,w,h),false)
- g.slab(Rect2(778,215,136,33),reset_report,"从这里重计",false,true,"",14,"只重置报告，不影响旅程和背包")
- for j in 5:
-  var x=53+j*175
-  var n=[d.battles-r.fights,s.kills-r.kills,s.boxes-r.boxes,s.inv[7]-r.parts,s.inv[8]-r.core][j]
-  g.ui_type(x,295,["遇敌","击退","开箱","零件净增","核心净增"][j],14,g.ASH)
-  g.numeral(x+125,296,("%+d" if j>2 else "%d")%n,20,g.JADE if j>2 else g.IVORY,1)
- g.box(g.ui,38,310,882,1,g.IRON)
- g.ui_type(42,341,"驾驶员    "+SICK[d.sick],16,g.FIRE if warning() else g.IVORY,true)
- for i in 3:
-  var y=371+i*32
-  var v=[d.driver,d.food,d.guard][i]
-  var top=max_guard() if i==2 else 100
-  var c=[g.JADE,g.BRASS,Color("87d4ff")][i]
-  g.ui_type(45,y,["生命","饱食","护盾"][i],14,g.IVORY)
-  g.skin.pad(Rect2(98,y-10,248,7),g.IRON)
-  g.box(g.ui,98,y-10,248*clampf(v/top,0,1),7,c)
-  g.numeral(447,y,"%d / %d"%[ceil(v),top],15,c,1)
- g.slab(Rect2(41,452,124,36),eat,"进食 ×%d"%s.inv[9],false,d.food<95 and s.inv[9]>0,"",14)
- g.slab(Rect2(175,452,124,36),heal,"药品 ×%d"%s.inv[10],false,can_heal(),"",14)
- g.slab(Rect2(309,452,141,36),toggle_care,"自动照料" if d.auto_care else "手动照料",d.auto_care,true,"",14,"仅自动驾驶时生效")
- g.section(486,341,430,"最佳掉落")
- if r.grade<0:
-  g.stamp83(g.ui,g.boxes[0],493,354,88,78)
-  g.ui_type(595,398,"等待本段旅程的第一件掉落",15,g.ASH)
- else:
-  var c=Color(g.Loot.COLORS[int(r.grade)])
-  g.skin.light(540,394,123,96,c,0.24)
-  g.stamp83(g.ui,g.icons[int(r.kind)+6*int(r.grade)],493,355,88,79)
-  g.ui_type(602,382,g.Loot.GRADES[int(r.grade)],15,c)
-  g.ui_type(602,413,r.best,20,g.IVORY,true)
- g.slab(Rect2(483,452,207,36),kit,"3 零件制作维修包",false,s.inv[7]>=3,"repair",14)
- g.slab(Rect2(700,452,213,36),g.repair,"维修包 ×%d"%d.kits,false,d.kits>0 and s.hp<g.hpmax(),"car",14)
- g.box(g.ui,38,504,882,1,g.IRON)
- g.cabin.picture(g.ui,"cargo",3,Rect2(42,511,56,57))
- g.ui_type(110,548,("电池储备 %.1f 份" if g.electric() else "备用油桶 %.1f L")%d.reserve,16,g.BRASS,true)
- g.ui_type(305,548,"每份补能停车 3 秒，最多连续补充 3 份",14,g.ASH)
- g.slab(Rect2(701,519,211,46),refuel,"停止补能" if d.refuel>0 else "停车补能",true,d.refuel>0 or (s.event=="" and d.wait<=0 and d.reserve>0.01 and s.inv[11]<11.99),"fuel",15)
+ g.shadow(g.ui,Vector2(644,281),w*0.45,5)
+ g.draw_vehicle(g.ui,Rect2(644-w/2,279-h,w,h),false)
+ g.profiles.person(g.ui,g.profiles.clean(s.get("driver95",[])),843,175,106)
+ g.bind_hit(Rect2(790,164,106,121),g.profiles.open.bind(1),"编辑驾驶员形象")
+ if panel==2:
+  v.text(48,184,"本段里程",14,g.ASH)
+  v.text(47,230,"%.2f km"%(s.d-r.km),26,g.IVORY,true)
+  g.numeral(49,266,"%02d : %02d : %02d"%[sec/3600,(sec/60)%60,sec%60],16,g.BRASS)
+  for j in 5:
+   var x=43+j*180
+   var value=[d.battles-r.fights,s.kills-r.kills,s.boxes-r.boxes,s.inv[7]-r.parts,s.inv[8]-r.core][j]
+   v.text(x,346,["遇敌","击退","开箱","零件净增","核心净增"][j],14,g.ASH)
+   g.numeral(x+126,347,("%+d" if j>2 else "%d")%value,18,g.JADE if j>2 else g.IVORY,1)
+  v.line(35,379,890)
+  v.text(43,423,"最佳掉落",15,g.BRASS,true)
+  if r.grade<0:
+   g.stamp83(g.ui,g.boxes[0],43,450,70,63)
+   v.text(132,488,"还没有拾取装备",14,g.ASH)
+  else:
+   var c=Color(g.Loot.COLORS[int(r.grade)])
+   g.stamp83(g.ui,g.icons[int(r.kind)+6*int(r.grade)],43,451,70,65)
+   v.text(134,474,g.Loot.GRADES[int(r.grade)],14,c)
+   v.fit(134,504,r.best,465,17,g.IVORY,true)
+  v.button(733,531,196,43,"从这里重计",reset_report,false,true,"swap",14,"只重置报告，不影响旅程和背包")
+  return
+ var cue=advice()
+ v.text(47,187,cue[0],19,g.IVORY if cue[0]=="车况良好" else g.BRASS,true)
+ v.fit(48,219,cue[1],453,14,g.IVORY)
+ for i in 2:
+  var x=60+206*i
+  g.cockpit.icon(g.ui,"fog" if i else "fuel",Vector2(x,260),26)
+  v.text(x+22,265,("雾距   %.2f km"%s.gap) if i else ("预计续航   %.1f km"%(s.inv[11]/maxf(0.001,g.fuel()))),14,g.IVORY,true)
+  if g.hot(Rect2(x-15,239,188,43)):g.hover_tip="降到 0 时，黑雾持续损伤驾驶员。" if i else "按当前能耗估算，仅计车上能源。"
+ for col in 2:
+  var x=40+454*col
+  var tag="驾驶员" if col else "载具    Lv.%d"%s.lv
+  v.text(x,329,tag,15,g.IVORY,true)
+  var sub=SICK[d.sick] if col else ("维修包 ×%d"%d.kits)
+  v.text(x+418,329,sub,13,g.FIRE if col and d.sick else g.ASH,false,1)
+  v.line(x,341,419)
+  for j in 2:
+   var index=j+col*2
+   var value=[s.hp,d.guard,d.driver,d.food][index]
+   var cap=[g.hpmax(),max_guard(),100,100][index]
+   var c=[g.JADE,Color("89cff4"),g.JADE,g.BRASS][index]
+   if value<cap*0.25 and index!=1:c=g.FIRE
+   var y=371+j*36
+   v.text(x,y,["耐久","护盾","生命","饱食"][index],14,g.ASH)
+   g.box(g.ui,x+56,y-9,249,6,g.IRON)
+   g.box(g.ui,x+56,y-9,249*clampf(value/float(cap),0,1),6,c)
+   g.numeral(x+418,y,"%d / %d"%[ceili(value),cap],14,c,1)
+ var action=cue[2]
+ v.button(38,433,195,40,"使用维修包",g.repair,action=="repair",d.kits>0 and s.hp<g.hpmax(),"repair",14,"恢复 %d 点耐久，库存 %d"%[30*(1+g.bonus("维修")),d.kits])
+ v.button(242,433,218,40,"3 零件制维修包",kit,action=="kit",s.inv[7]>=3,"parts",14,"持有零件 %d"%s.inv[7])
+ v.button(492,433,126,40,"进食 ×%d"%s.inv[9],eat,action=="eat",d.food<95 and s.inv[9]>0,"",14,"恢复 30 点饱食")
+ v.button(626,433,124,40,"用药 ×%d"%s.inv[10],heal,action=="heal",can_heal(),"",14,"治疗疾病并恢复生命")
+ v.button(758,433,157,40,"自动照料  开" if d.auto_care else "自动照料  关",toggle_care,false,true,"",14,"自动驾驶时按需进食和用药")
+ v.line(35,500,890)
+ v.gift_icon(["item",11],55,544,34)
+ v.text(84,538,("电量" if g.electric() else "油量")+"   %.1f / 12"%s.inv[11],15,g.IVORY,true)
+ v.text(84,564,"备用能源   %.1f"%d.reserve,13,g.ASH)
+ v.text(288,553,"每份补能停车 3 秒，最多连续补 3 份。",14,g.ASH)
+ var can=d.refuel>0 or (s.event=="" and d.wait<=0 and d.reserve>0.01 and s.inv[11]<11.99)
+ v.button(722,522,195,45,"停止补能" if d.refuel>0 else "停车补能",refuel,action=="fuel",can,"fuel",14,"消耗备用能源，回到公路后开始补充")
+
 func build():
  var d=g.s.journey
  var hint="改型需 2 零件，保留品质与强化。先解锁装备，唯一装备不可改型。"

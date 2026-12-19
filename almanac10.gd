@@ -47,13 +47,95 @@ func prose(x,y,words,width,sz=15,c=PAPER,pitch=25):
  text(x,y,row,sz,c)
  return y+pitch
 
+# Inventory art takes the upper-left corner. Cockpit atlas tiles use a centre.
+func gift_icon(slot,x,y,size=28,preview=true):
+ var p=Vector2(x,y)
+ match slot[0]:
+  "item":g.item_art(slot[1],x-size*0.5,y-size*0.5,size,size)
+  "mod":
+   if preview and b.rack.level(slot[1])>=5:g.cockpit.icon(g.ui,"chip",p,size)
+   else:badge(g.ui,slot[1],x,y,size)
+  "stock":g.cockpit.cut(g.ui,"prize",6+slot[1],p,size)
+  "kit":g.cockpit.icon(g.ui,"repair",p,size)
+  "intel":g.cockpit.icon(g.ui,"map",p,size)
+  "support":g.cockpit.icon(g.ui,"bus",p,size)
+  "perk":g.cockpit.cut(g.ui,"prize",slot[1],p,size)
+  "mark":g.cockpit.icon(g.ui,slot[1],p,size)
+
+func gift_row(id,x,y):
+ var j=b.journal
+ var claimed=b.row().claims[id]
+ var cursor=x
+ for item in j.rewards(id):
+  var title=j.gift_label(item,not claimed)
+  var width=ceili(g.strong.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x)+47
+  var bounds=Rect2(cursor,y-21,width,42)
+  var hover=g.hot(bounds)
+  ink(bounds,Color("263235") if hover else Color("1d242a"))
+  gift_icon(item,cursor+19,y,28,not claimed)
+  text(cursor+37,y+5,title,14,SKY if not claimed else DIM,true)
+  if hover:
+   match item[0]:
+    "support":g.hover_tip="车队参战，每 4 km 再送一次弹药和能源"
+    "mod":g.hover_tip=b.rack.INFO[item[1]][0]+"    满阶后转为 5 份碎料"
+    "stock":g.hover_tip="战斗用品    "+b.rack.BENEFIT[item[1]]
+    "kit":g.hover_tip="在状态页按需维修车体"
+    "intel":g.hover_tip="攒满路况情报，地图上就能挑战关口"
+    _:g.hover_tip=g.info(item[1])
+  cursor+=width+9
+
+# A route suggestion can only navigate. Spending energy, changing equipment
+# and starting a fight require their own explicit action on the destination.
+func map_step():
+ var j=b.journal
+ var node=b.recommended()
+ var s=g.s
+ var tracked=b.data().pinned
+ if j.ready(tracked) or (not tracked and not b.won(b.area()) and j.ready_count()>0):
+  return ["有回信，去任务手册收下回礼","看回信",b.open_log]
+ if b.won(b.area()) and b.data().pinned==0:
+  if b.area()<5:return ["已通关，下一站是"+b.REGIONS[b.area()+1],"看东行路线",j.travel_to.bind(0)]
+  return ["六区已通车，翻看返程明信片","看明信片",b.film.coast]
+ if s.event not in ["","入口"]:return ["先回到公路，处理眼前的事件","回公路",b.back_to_road]
+ if g.paused:return ["回公路按空格，继续行驶","回公路",b.back_to_road]
+ if s.inv[11]<=0 or b.blocked(node)=="能源不足":return ["能源不足，到车况页补给","看车况",g.go90.bind(8)]
+ if not node:
+  var goal="沿公路前进，收集路况情报"
+  if s.n==0:goal="回公路，靠近橙色补给箱按 E"
+  elif s.n==1:goal="回公路，等雾犬扑击时按 E"
+  elif s.n==2:goal="到服务站按 E，接小林上车"
+  elif b.data().pinned==4:goal="敌人扑击前按 E，完成反制"
+  elif not b.row().post:goal=b.blocked(1)+"，去"+b.name_at(1)
+  elif b.data().pinned==3:goal=j.rescue_condition()
+  return [goal,"继续行驶",b.back_to_road]
+ var name=b.name_at(node)
+ var goal=["","清理","搜寻","清理","挑战","护送","追缉","试试"][node]+name
+ if node==5:goal="接应"+j.NAMES[b.area()]+"的车队"
+ if node==4:goal="去"+name+"，击败"+b.BOSS[b.area()]
+ if node==b.spot:
+  if b.blocked(node)=="需武器和弹药":goal="先准备武器与弹药，再去"+name
+  return [goal,"",b.pick.bind(node,true)]
+ return [goal,"定位路标",b.pick.bind(node,true)]
+
+func next_step_card():
+ var step=map_step()
+ var r=Rect2(23,545,551,43)
+ var locate=step[1]!=""
+ ink(r,Color("342c28") if locate and g.hot(r) else Color("25232a"))
+ g.box(g.ui,23,545,3,43,GOLD)
+ text(39,572,"下一步",14,GOLD,true)
+ fit(101,572,step[0],345 if locate else 460,14,PAPER,true)
+ if locate:
+  text(554,572,step[1]+"  →",14,GOLD,true,1)
+  g.bind_hit(r,step[2],step[0])
+
 func header(title,subtitle,mark):
  var n=g.ui
  ink(Rect2(0,62,960,537),Color("151720"))
  g.skin.mist(Rect2(0,62,960,82),Color("362c294d"),Color("10111900"))
  g.cockpit.icon(n,mark,Vector2(43,99),36)
- text(72,108,title,24,PAPER,true)
- text(213,104,subtitle,15,DIM)
+ text(72,106,title,19,PAPER,true)
+ text(213,104,subtitle,14,DIM)
  line(27,129,906)
 
 func dot_route(a,z,open):
@@ -74,7 +156,7 @@ func map_screen():
  var world=b.world
  var card=b.chart if world else b.spot
  var title="东行图" if world else b.REGIONS[a]
- header(title,"第"+b.NUM[a]+"章    /    "+b.TITLES[a],"map")
+ header(title,"选择已通车的地区，东行或回访" if world else "行车、清敌攒情报   →   打通关口   →   东行","map")
  for j in 3:
   var x=515+94*j
   var res=[11,12,6][j]
@@ -111,7 +193,7 @@ func map_screen():
   for j in 8:
    var name=b.name_at(j)
    if j==6:name="悬赏" if not b.hunt.ready() else "可追缉"
-   if j==0:name="公路巡猎"
+   if j==0:name="公路巡猎" if b.row().post or b.won(a) else "行车路线"
    if j==7:name="急送"
    var done=[false,b.row().post>0,b.row().shops>0,b.row().dens>0,b.won(a),b.row().escort>0,false,b.row().freight[2]>0][j]
    var enabled=b.delivery.unlocked(0) if j==7 else b.accessible(j)
@@ -131,15 +213,16 @@ func map_screen():
   return
  var found=b.signal_count()
  var need=b.need(a)
- text(28,539,"路况情报",16,PAPER,true)
- text(553,539,("关口已定位" if b.seen_gate() else "%d  /  %d"%( [found,need] )),15,SKY if b.seen_gate() else GOLD,true,1)
- g.box(n,27,550,526,5,RULE)
- g.box(n,27,550,526*b.progress(),5,SKY if b.seen_gate() else GOLD)
- text(28,581,"鸣笛引敌    Z    ·    最佳无损  %d / 5"%b.row().clean if b.decoy.open() else "行车   ·   狩猎   ·   清理据点",14,DIM)
- if b.decoy.open():
-  g.bind_hit(Rect2(25,561,347,32),b.back_to_road,"回公路按 Z 引开五波追兵    ·    已救援 %d 次"%b.row().saved)
- if g.hot(Rect2(25,516,532,44)):g.hover_tip="公路每公里 +2 情报。击退兽群、清理据点、完成委托也能加速定位。"
- text(552,581,"伤害 ×%.2f"%b.battle.mastery(),14,GOLD,true,1)
+ var tint=SKY if b.seen_gate() else GOLD
+ text(24,529,"路况情报",14,PAPER,true)
+ g.box(n,97,521,258,5,RULE)
+ g.box(n,97,521,258*b.progress(),5,tint)
+ text(372,529,"关口已定位" if b.seen_gate() else "%d / %d"%[found,need],14,tint,true)
+ text(572,529,"伤害 ×%.2f"%b.battle.mastery(),13,DIM,false,1)
+ if g.hot(Rect2(23,508,550,34)):
+  g.hover_tip="每公里 +2 情报，清理据点和完成委托也能加快定位关口。"
+  if b.decoy.open():g.hover_tip+="  鸣笛 Z    最佳无损 %d / 5"%b.row().clean
+ next_step_card()
  if card==7:b.delivery.view.panel()
  elif card==6:b.hunt.screen()
  else:local_note(card)
@@ -155,6 +238,8 @@ func map_pin(p,id,title,available,on,done,mark):
   var amp=0.45 if g.reduced else 0.5+0.5*sin(g.menu_clock*4)
   g.ui.draw_arc(p,25+2*amp,0,TAU,36,Color(GOLD,0.5+amp*0.38),1.8,true)
   g.skin.light(p.x,p.y,80,69,GOLD,0.30)
+ if not b.world and id==b.recommended() and not (b.won(b.area()) and not b.data().pinned):
+  g.cockpit.cut(g.ui,"signal",6,p+Vector2(-20,-15),24)
  if mark=="city":
   g.cockpit.cut(g.ui,"beacons",id+3,p,33,Color.WHITE if available else Color("928787"))
   if not available:
@@ -173,8 +258,8 @@ func map_pin(p,id,title,available,on,done,mark):
   g.skin.icon("check",p.x+16,p.y-14,13,SKY)
  var note=title
  if not available:note=b.can_travel(id) if b.world else b.blocked(id)
- elif not b.world:note=["调整黑雾浓度","据点与招募","定向搜寻防护组件","定向搜寻火力组件","守关首领","护送委托","锁定战利品并追缉","换道收集物资，送到等车的人手里   L"][id]
- g.bind_hit(r,b.inspect.bind(id) if b.world else b.pick.bind(id),note)
+ elif not b.world:note=["调整黑雾浓度" if b.row().post or b.won(b.area()) else "查看本区路线","据点与招募","定向搜寻防护组件","定向搜寻火力组件","守关首领","护送委托","锁定战利品并追缉","换道收集物资，送到等车的人手里   L"][id]
+ g.bind_hit(r,b.inspect.bind(id) if b.world else b.pick.bind(id,true),note)
 
 func world_note(i):
  var n=g.ui
@@ -187,18 +272,48 @@ func world_note(i):
  art.king(n,i,Vector2(827,294),0,0.46 if art.MACHINES[i]!="" else 0.62)
  ink(Rect2(596,153,74,27),Color("191720db"))
  text(609,173,"第"+b.NUM[i]+"章",15,GOLD,true)
- text(608,286,b.REGIONS[i],23,PAPER,true)
- text(599,346,b.TITLES[i],21,PAPER,true)
+ text(608,286,b.REGIONS[i],21,PAPER,true)
+ text(599,346,b.TITLES[i],19,PAPER,true)
  if done and i==5:
   button(779,320,156,42,"东岸来信",b.film.coast.bind(2),not b.film.seen(18),not g.combat(),"mail",14,"翻阅返程明信片")
  text(598,379,"守关    "+b.BOSS[i],15,RED,true)
- prose(599,412,b.journal.WORLD[i] if done else b.MSG[i][1],330)
- text(600,478,("已通车  ·  最快 %.1f 秒"%z.best) if done else ("通车奖励　"+b.GIFTS[i]),14,SKY)
+ prose(599,412,b.journal.WORLD[i] if done else b.MSG[i][1],330,14,DIM,22)
+ g.cockpit.cut(n,"prize",i,Vector2(615,474),30)
+ fit(640,478,("已通车  ·  最快 %.1f 秒"%z.best) if done else ("通车奖励　"+b.GIFTS[i]),288,13,SKY,true)
  var reason=b.can_travel(i)
  var label="查看本区" if i==b.area() else ("前往"+b.REGIONS[i] if reason=="" else reason)
- button(598,519,338,55,label,b.travel.bind(i),allowed,reason=="","turn" if allowed else "lock",17)
+ button(598,519,338,55,label,b.travel.bind(i),allowed,reason=="","turn" if allowed else "lock",15)
+
+# Before difficulty selection unlocks, the road panel teaches how this
+# region opens up. The same pin becomes the difficulty control after the post.
+func first_route():
+ var n=g.ui
+ var a=b.area()
+ var r=Rect2(596,141,340,161)
+ art.bg(n,art.scenery(1,a),r,0.52)
+ g.skin.mist(r,Color("13142100"),Color("0d101bea"))
+ ink(Rect2(596,153,89,27),Color("191720db"))
+ text(609,173,"本区路线",14,GOLD,true)
+ fit(610,279,"前往"+b.name_at(1),302,19,PAPER,true)
+ var goal=b.blocked(1)
+ var need="入口就在前面" if goal=="" else goal
+ if goal=="需武器和弹药":need="先准备武器和弹药"
+ var lines=[
+  ["wheel",need,"到入口按 E 可免费挑战，也能从地图出发。"],
+  ["post","清理据点","开放急送，攒够足迹还能接悬赏。"],
+  ["gate","收集情报，打通"+b.GATES[a],"击退追兵、完成委托都能加快进度。"]]
+ for j in 3:
+  var y=335+64*j
+  var info=lines[j]
+  g.cockpit.icon(n,info[0],Vector2(614,y+5),28)
+  fit(642,y,info[1],289,15,GOLD if not j else PAPER,true)
+  fit(642,y+23,info[2],293,13,DIM)
+ button(596,525,340,48,"查看"+b.name_at(1),b.pick.bind(1,true),false,true,"map",14,"查看驻守敌人、消耗与首通回报")
 
 func local_note(i):
+ if i==0 and not b.row().post and not b.won(b.area()):
+  first_route()
+  return
  var a=b.area()
  var n=g.ui
  var r=Rect2(596,141,340,161)
@@ -219,38 +334,44 @@ func local_note(i):
  ink(Rect2(596,153,59,27),Color("191720db"))
  text(609,173,tag,14,GOLD,true)
  var ww=300 if i!=4 else 142
- fit(610,281,"公路巡猎" if i==0 else name,ww,22,PAPER,true)
- var desc=["黑雾越浓，野怪越密集。清理据点后可自选浓度。","三波追兵，击退最后一波后恢复当地的无线电。","装甲和燃料组件集中在这里。警惕拆车熊的重击。","雾犬从暗处围攻。溅射能同时打到前后两排。",b.GUIDE[a],b.journal.BEFORE[a]][i]
- var reward=["按路况寻找补给和野怪","地区情报与车载模组","护板、制动盘、穿甲箭头","破片弹仓、线圈、弹簧夹","首通  ·  "+b.GIFTS[a],"回礼  ·  车队沿途送来补给"][i]
+ fit(610,281,"公路巡猎" if i==0 else name,ww,20,PAPER,true)
+ var desc=["浓雾带来更多追兵和战利品。清理据点后可调整浓度。","击退三波追兵，恢复当地的无线电。","拆车熊重击前按 E。这里更容易找到防护和节油组件。","雾犬成群围攻。用溅射武器一起对付前后两排。",b.GUIDE[a],b.journal.BEFORE[a]][i]
+ var reward=["沿途可拾取补给箱","随机模组与情报","可得护板、制动盘等","可得弹仓、线圈等","首通解锁 "+b.GIFTS[a],"维修包 ×2，另有护送回礼"][i]
+ var icons=[[["mark","pouch"],["item",7]],[["item",7],["item",8]],[["mod",2],["mod",4]],[["mod",1],["mod",3]],[["perk",a]],[["kit",0],["support",0]]][i]
  if post:
   desc=g.east.ADVICE[site]
-  reward=g.east.HELPS[site] if g.s.east98.clears[site]==0 else ("深雾　史诗装备" if g.east.hard else "稀有装备与核心")
- if i==4 and b.won(a):reward="复战  ·  "+b.rack.PARTS[a+9]+"与史诗装备"
+  var first=g.s.east98.clears[site]==0
+  icons=[["item",7],["item",8]]
+  reward=g.east.HELPS[site] if first else ("史诗以上装备、零件与核心" if g.east.hard else "稀有以上装备、零件与核心")
+ if i==4 and b.won(a):
+  reward="复战可得 "+b.rack.PARTS[a+9]+"与装备"
+  icons=[["mod",a+9]]
  var detail=["黑雾浓度","驻守敌人","拆车熊","拖链鬣狗",b.BOSS[a],b.journal.NAMES[a]][i]
  if post:detail=g.east.BOSS[site]
- text(598,337,detail,20,PAPER,true)
- if i!=0:text(933,336,"免能源" if fee<=0 else "能源 −%.2f"%fee,14,GOLD,false,1)
- prose(598,370,desc,334,15,DIM,24)
- fit(598,429,reward,339,15,SKY,true)
+ text(598,333,detail,16,PAPER,true)
+ if i!=0:text(933,333,"免能源" if fee<=0 else "能源 −%.2f"%fee,13,GOLD,false,1)
+ prose(598,363,desc,334,14,DIM,21)
+ for j in icons.size():gift_icon(icons[j],611+j*34,419,28,false)
+ fit(601+icons.size()*34,424,reward,332-icons.size()*34,14,SKY,true)
  if i==0:
   for j in 4:
    var enabled=(not j or b.row().post>0 or b.won(a)) and g.s.event=="" and not g.paused
-   button(596+j*86,450,82,37,["稀薄","浓雾","深雾","极夜"][j],b.danger.bind(j),b.data().risk==j,enabled,"",14)
-  text(598,511,"本区追兵、模组碎料与战利零件随浓度增加。",13,DIM)
+   button(596+j*86,450,82,37,["稀薄","浓雾","深雾","极夜"][j],b.danger.bind(j),b.data().risk==j,enabled,"",13)
+  fit(598,508,"公路按 Z 鸣笛，护住后车  ·  最佳 %d / 5"%b.row().clean if b.decoy.open() else "点左图路标，查看解锁条件与回报。",334,13,DIM)
  elif post:
-  button(596,450,162,38,"深雾" if g.east.hard else "普通",toggle_post.bind(site),false,g.s.east98.clears[site]>0,"swap",14)
-  button(766,450,170,38,"全部据点",g.east.map,false,true,"map",14)
+  button(596,450,162,38,"深雾" if g.east.hard else "普通",toggle_post.bind(site),false,g.s.east98.clears[site]>0,"swap",13)
+  button(766,450,170,38,"全部据点",g.east.map,false,true,"map",13)
  elif i==4:
   text(598,477,"最快 %.1f 秒"%b.row().best if b.won(a) else "可反复挑战",14,DIM)
-  button(766,450,170,41,"出发整备",b.prep.open,false,g.s.event in ["","入口"],"repair",15,"强化装备、维修、装填弹药")
+  button(766,450,170,41,"出发整备",b.prep.open,false,g.s.event in ["","入口"],"repair",14,"强化装备、维修、装填弹药")
  else:
   var amount=b.row().shops if i==2 else (b.row().dens if i==3 else b.row().post)
   text(598,470,"护住后车" if i==5 else "已清理 %d 次"%amount,14,DIM)
  var reason=b.blocked(i)
  var action="挑战"+b.BOSS[a] if i==4 else ("返回公路" if i==0 else ("开始护送" if i==5 else "出发"))
- if reason=="需武器和弹药":button(596,524,340,52,"准备武器与弹药",b.prep.open if i==4 else g.east.prepare_bow,true)
+ if reason=="需武器和弹药":button(596,524,340,52,"准备武器与弹药",b.prep.open if i==4 else g.east.prepare_bow,true,g.s.event in ["","入口"],"repair",15)
  elif i==5 and b.row().escort>0:button(596,524,340,52,"查看回信",b.open_log,true,true,"book")
- else:button(596,524,340,52,action if reason=="" else reason,b.depart.bind(i),true,reason=="","turn" if reason=="" else "lock",17)
+ else:button(596,524,340,52,action if reason=="" else reason,b.depart.bind(i),true,reason=="","turn" if reason=="" else "lock",15)
 
 func toggle_post(site):
  g.east.selected=site
@@ -269,7 +390,7 @@ func logbook():
  var z=b.row()
  header(["任务手册","沿途来信","沿途相册"][b.memorial],b.REGIONS[a]+"    /    "+b.TITLES[a],"book")
  g.cockpit.pin(n,Rect2(734,78,58,42),"roll",b.film.album,"返回手册" if b.memorial==2 else "沿途相册","",false,b.memorial==2)
- g.cockpit.pin(n,Rect2(803,78,58,42),"compass",b.toggle_guide,"关闭新手引导" if d.guide else "开启新手引导","",false,d.guide)
+ g.cockpit.pin(n,Rect2(803,78,58,42),"compass",b.coach.open_manual,"随车指南与分步提示","F1")
  g.cockpit.pin(n,Rect2(872,78,58,42),"book" if b.memorial else "mail",notes_toggle,"当前任务" if b.memorial else "沿途来信","",false,b.memorial==1)
  if b.memorial==2:
   b.film.shelf()
@@ -284,9 +405,9 @@ func logbook():
    var msg=d.notes[log_scroll+q]
    var y=149+q*75
    portrait(n,msg[0],Rect2(38,y+8,56,56))
-   text(115,y+25,msg[0],16,GOLD,true)
-   text(906,y+24,b.REGIONS[int(msg[2])]+"     %.2f km"%msg[3],14,DIM,false,1)
-   fit(115,y+54,msg[1],773,16)
+   text(115,y+25,msg[0],15,GOLD,true)
+   text(906,y+24,b.REGIONS[int(msg[2])]+"     %.2f km"%msg[3],13,DIM,false,1)
+   fit(115,y+54,msg[1],773,14)
    line(109,y+72,798)
   button(624,538,146,36,"更新的信",scroll.bind(-5),false,log_scroll>0,"left",14)
   button(782,538,140,36,"更早的信",scroll.bind(5),false,log_scroll+5<d.notes.size(),"right",14)
@@ -306,7 +427,7 @@ func logbook():
   g.cockpit.icon(n,"turn" if not i else ["","repair","warn","home","shield"][i],Vector2(55,y+35),35 if selected else 30,Color.WHITE if not done else Color("a5a2ab"))
   text(84,y+27,["主线","搜寻","狩猎","救援","技巧"][i],13,c)
   if d.pinned==i and not done:g.cockpit.cut(n,"signal",6,Vector2(130,y+22),21)
-  fit(83,y+57,j.TITLES[a][i],168,18,PAPER if not done else DIM,true)
+  fit(83,y+55,j.TITLES[a][i],168,15,PAPER if not done else DIM,true)
   var status="已领" if done else ("回信" if ready else ("%d/%d"%j.counts(i) if i else ("关口" if b.seen_gate() else "%d%%"%int(b.progress()*100))))
   text(305,y+49,status,14,c,true,1)
   g.bind_hit(r,j.choose.bind(i),j.goal(i))
@@ -324,24 +445,29 @@ func logbook():
  ink(photo.grow(3),Color("cdbb93"))
  portrait(n,person,photo)
  g.box(n,392,159,51,10,Color("d6c190aa"))
- text(490,225,person+"   /   "+b.REGIONS[a],14,GOLD,true)
- fit(488,266,j.TITLES[a][current],411,27,PAPER,true)
+ text(490,220,person+"   /   "+b.REGIONS[a],13,GOLD,true)
+ fit(488,259,j.TITLES[a][current],411,20,PAPER,true)
  var words=j.brief(current)
- var y=345
- for w in words:y=prose(350,y,w,571,16,DIM,24)
- line(350,414,578)
- fit(350,446,j.goal(current),570,17,GOLD,true)
- fit(350,480,"回礼    "+j.reward(current),570,15,SKY)
  var done=z.claims[current]
  var ready=j.ready(current)
+ var y=337
+ for w in words:y=prose(350,y,w,571,14,DIM,21)
+ line(350,398,578)
+ var goal=j.goal(current)
+ if current==0 and not done and not ready and not z.post and not b.accessible(1) and not b.seen_gate():goal=b.blocked(1)+"，清理"+b.name_at(1)
+ text(350,430,"目标",13,DIM)
+ fit(405,430,goal,518,16,GOLD,true)
+ text(350,483,"回礼",13,DIM)
+ gift_row(current,400,478)
  if not done and not ready:
-  button(347,522,189,49,"追踪中" if d.pinned==current else "追踪",j.pin.bind(current),false,d.pinned!=current or current!=0,"check" if d.pinned==current else "",15)
+  var tracking=d.pinned==current
+  button(348,528,167,43,"取消追踪" if tracking and current!=0 else ("追踪中" if tracking else "追踪任务"),j.pin.bind(current),false,not tracking or current!=0,"check" if tracking else "compass",14)
  else:
-  g.cockpit.icon(n,"book",Vector2(371,547),34)
-  text(398,554,"回礼已收" if done else "回信到了",16,SKY,true)
- var action="进入下一章" if current==0 and b.won(a) and a<5 else "查看地图"
- if ready:button(551,522,383,49,"收下回礼",j.claim.bind(current),true,true,"pouch",17)
- else:button(551,522,383,49,action,j.travel_to.bind(current),true,true,"map",17)
+  g.cockpit.icon(n,"mail",Vector2(365,550),29)
+  text(391,555,"回礼已收" if done else "回信到了",14,SKY,true)
+ var action="查看下一章" if current==0 and b.won(a) and a<5 else "查看地图"
+ if ready:button(720,528,214,43,"收下回礼",j.claim.bind(current),true,true,"pouch",15)
+ else:button(720,528,214,43,action,j.travel_to.bind(current),true,true,"map",15)
 
 func portrait(n,who,r):
  if who=="老周":
@@ -512,15 +638,18 @@ func objective():
   return
  var task=b.journal.objective()
  var guide=b.data().guide and s.n<4
- if guide:
+ var teaching=b.coach.road_card()
+ if not teaching and guide:
   var left=Rect2(16,60,365,78)
   g.dash.corner(Rect2(0,49,470,111),Color("10111cf5"))
   g.cockpit.icon(g,"turn",Vector2(42,88),32)
   road_text(68,92,task[0],242,19,GOLD if left.has_point(g.cockpit.cursor()) else PAPER,true)
   road_text(68,119,task[1],321,14,Color("efdbbf"))
-  g.road_hits.push_front([left,b.journal.follow.bind(task[2])])
- else:direction(task)
- if g.east.ready_upgrade() and s.event=="":
+  if task[2]==7:g.road_hits.push_front([left,g.east.prepare_bow])
+  elif task[2]==8:g.road_hits.push_front([left,g.east.level_up])
+  elif s.n>=3:g.road_hits.push_front([left,b.journal.follow.bind(task[2])])
+ elif not teaching:direction(task)
+ if not teaching and g.east.ready_upgrade() and s.event=="" and not (guide and task[2]==8):
   g.road_btn(23,141 if guide else 118,183,41,"改装 Lv.%d     U"%(s.lv+1),g.east.level_up,"up",true,true,15)
  if guide and s.n<=3 and s.journey.wait<=0:
   var tag={"箱":"补给箱","站":"服务站","雾犬":"雾犬","入口":b.name_at(1),"阿遥":"车友"}.get(s.route.queue[0],str(s.route.queue[0]))
@@ -530,7 +659,7 @@ func objective():
   b.decoy.button()
   if b.hunt.opened():route_pin(6,1142)
   if b.delivery.unlocked(0):route_pin(7,1068)
- if dlg and g.recent_loot.is_empty() and s.event=="":
+ if dlg and not teaching and g.recent_loot.is_empty() and s.event=="":
   var base=Rect2(782,66,398,109)
   g.cockpit.panel(g,base)
   portrait(g,b.said[0],Rect2(795,80,82,82))
@@ -541,7 +670,7 @@ func objective():
    road_text(893,150,line1.substr(17),267,15,PAPER)
   else:road_text(893,131,line1,267,15,PAPER)
   g.road_hits.push_front([base,history])
- elif s.radio90.phase==1 and not s.east98.flashed and g.recent_loot.is_empty() and (b.spoils.reward.is_empty() or rt-b.spoils.journal_at>2.7):
+ elif not teaching and s.radio90.phase==1 and not s.east98.flashed and g.recent_loot.is_empty() and (b.spoils.reward.is_empty() or rt-b.spoils.journal_at>2.7):
   g.road_btn(920,64,260,40,"一路向北    闪灯回应",g.east.flash_lamps,"radio",false)
  elif b.row().rescued and not g.reduced and fposmod(b.row().km,4.0)<0.18 and s.event=="":
   var u=fposmod(b.row().km,4.0)/0.18
@@ -565,7 +694,7 @@ func first_box():
  g.label82(908,194,"自动瞄准车后的追兵",15,SKY,0,false)
  g.label82(908,224,"弩箭 ×24    零件 ×4    核心 ×1",14,DIM,0,false)
  g.box(g,760,258,388,1,RULE)
- g.label82(760,286,"下一段有雾犬。听见警报再反制。",15,PAPER,0,false)
+ g.label82(760,286,"拾取会短暂停车，黑雾仍在靠近。",14,PAPER,0,false)
  g.road_btn(756,303,255,50,"装上尾弩    E",g.east.manual_take,"forge",true,true,18)
  g.cockpit.road_link(Rect2(1037,310,115,39),"先不开箱",g.resolve.bind("箱","leave"),"right",DIM,14)
  var p=Vector2(minf(674,g.vehicle_rect().end.x+94),304)

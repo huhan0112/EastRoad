@@ -213,13 +213,14 @@ func draw():
  v.button(214,464,182,42,"追缉"+g.PART[wanted],hunt.bind(wanted),false,true,"",15,"先选好回报，再决定是否出发")
  v.button(27,529,369,46,"返回关口",back,false,true,"map",16,"回到区域地图    Esc")
  v.line(448,129,488)
- v.text(451,106,"出发整备",23,PAPER,true)
+ v.text(451,97,"出发整备",19,PAPER,true)
+ if b.data().guide:v.text(452,119,"先看武器和护甲，再按需维修、补弹。",13,DIM)
  var value=power(0)+power(1)
- v.text(692,105,"秒伤  %.1f"%value,17,SKY,true,0.5)
+ v.text(692,97,"秒伤  %.1f"%value,16,SKY,true,0.5)
  var rates=Rect2(609,74,154,49)
  if g.hot(rates):g.hover_tip="两把武器的常态秒伤，含地区增伤和穿甲箭头，未计暴击与敌方护甲"
  g.stamp83(n,g.item_icon(7),801,81,30,30)
- v.text(838,105,"%d"%s.inv[7],17,GOLD,true)
+ v.text(838,101,"%d"%s.inv[7],16,GOLD,true)
  for i in 3:line_item(i,142+86*i)
  var kits=s.journey.kits
  var packs=b.data().stock[2]

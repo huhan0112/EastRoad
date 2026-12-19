@@ -198,7 +198,7 @@ func intro():
  if g.mini:g.road_btn(997,14,178,39,"恢复大窗",g.mode,"mini")
  if not g.old_save.is_empty():g.road_btn(958,389,207,41,"载入旧版旅程",g.load_old)
  elif not g.mini:road_link(Rect2(1063,390,119,37),"开声音  M" if g.music_off else "静音  M",g.settings.bind(0),"audio",PAPER,14)
- g.label82(1174,28,("独立试玩    " if g.profiles.trial else "")+"v0.10.0",13,Color("201c22"),1)
+ g.label82(1174,28,("独立试玩    " if g.profiles.trial else "")+"v0.10.1",13,Color("201c22"),1)
 
 func strip(n,r):
  n.draw_texture_rect(tex.grain,r,false,Color("bdbcc5"))
@@ -280,7 +280,9 @@ func header():
   ["home",g.go90.bind(7),"随车家园","F",g.east.camp.count()>0],["radio",g.go90.bind(6),"公路频道","P",g.radio.unread()>0]]
  for j in 4:
   var m=modes[j]
-  pin(n,Rect2(729+68*j,2,62,43),m[0],m[1],m[2],m[3],m[4])
+  var clue=g.book.coach.showing
+  var shown=not g.mini and not g.desk.visible and s.event=="" and g.book.coach.ROAD.get(clue,[""])[0]==m[3]
+  pin(n,Rect2(729+68*j,2,62,43),m[0],m[1],m[2],m[3],m[4],shown)
  g.box(n,1022,10,1,28,g.IRON)
  pin(n,Rect2(1035,2,50,43),"start" if g.paused else "pause",g.pause_run,"继续" if g.paused else "暂停","空格")
  pin(n,Rect2(1089,2,50,43),"audio",g.settings.bind(0),"打开声音" if g.music_off else "静音","M")
@@ -334,48 +336,20 @@ func chrome_hint():
    hover_label(g.chrome,spec[0].get_center().x,52,spec[1],spec[2])
    return
 
-# Each dial has a real denominator. Unit and basis are available on hover.
-func dial(p,ratio,tint,symbol):
- var n=g.ui
- ratio=clampf(ratio,0.0,1.0)
- var base=PI*0.72
- var sweep=PI*1.56
- n.draw_circle(p+Vector2(1,3),52,Color("0a0a10"))
- n.draw_circle(p,52,Color("64584e"))
- n.draw_circle(p,50,Color("2c2b33"))
- n.draw_circle(p,45,Color("11131c"))
- n.draw_arc(p,46,PI*0.94,PI*1.6,28,Color("a08b6b"),1.7,true)
- for i in 25:
-  var direction=Vector2.RIGHT.rotated(base+sweep*i/24.0)
-  var col=tint if ratio*25>i else Color("594d4c")
-  n.draw_line(p+direction*(32 if i%4 else 28),p+direction*40,col,2 if i%4 else 3,true)
- var dir=Vector2.RIGHT.rotated(base+sweep*ratio)
- n.draw_line(p-dir*7,p+dir*32,Color("ff8b55"),2.5,true)
- n.draw_circle(p,5,Color("624132"))
- n.draw_circle(p,3,PAPER)
- icon(n,symbol,p+Vector2(0,22),22)
- for x in [-1,1]:
-  n.draw_circle(p+Vector2(x*49,0),2,Color("bfa583"))
-
 func switcher(i,mark,title,state,on,fn,detail,enabled=true):
- var x=30+i*228
- var r=Rect2(x,465,216,80)
- var over=g.hot(r)
+ var x=31+i*227
+ var r=Rect2(x,453,216,76)
+ var over=g.hot(r) and enabled
  var n=g.ui
- var tone=MINT if on else DIM
- var c=GOLD if over and enabled else (tone if on else Color("554d48"))
- n.draw_rect(r,Color("28222a" if over else "1c1c25"))
- n.draw_rect(Rect2(x,465,216,1),Color(c,0.45))
- n.draw_rect(Rect2(x+4,473,3,64),c)
- if on:g.skin.mist(r,Color(MINT,0.075),Color(MINT,0),true)
- icon(n,mark,Vector2(x+39,505),37,Color.WHITE if enabled else Color("948481"))
- g.ui_type(x+65,497,title,16,PAPER if enabled else DIM,true)
- g.ui_type(x+65,525,state,14,tone,true)
- n.draw_circle(Vector2(x+195,493),6,SOOT)
- if on:g.skin.light(x+195,493,29,29,MINT,0.48)
- n.draw_circle(Vector2(x+195,493),4,MINT if on else Color("78685e"))
- if enabled:g.bind_hit(r,fn,detail)
- elif over:g.hover_tip=detail
+ n.draw_rect(r,Color("292931" if over else "1c1e28"))
+ if on:n.draw_rect(Rect2(x,453,2,76),Color(MINT,0.75))
+ icon(n,mark,Vector2(x+32,491),31,Color.WHITE if enabled else Color("928986"))
+ g.ui_type(x+60,485,title,14,PAPER if enabled else DIM,true)
+ g.ui_type(x+60,509,state,13,MINT if on else DIM)
+ if enabled:
+  g.skin.icon("right",x+194,491,15,GOLD if over else DIM)
+  g.bind_hit(r,fn,detail)
+ elif g.hot(r):g.hover_tip=detail
 
 var forecast_key=[]
 var forecast_at=-10.0
@@ -390,59 +364,73 @@ func range_preview():
   forecast_at=g.menu_clock
  return projection
 
+func offline_note():
+ if g.paused:return "先解除暂停，回到公路行驶。"
+ if not g.pilot():
+  if g.s.policy.pilot==1:return "切到小窗自动行驶，再退出游戏。"
+  return "选择自动驾驶，行驶中退出游戏。"
+ if g.combat():return "先结束战斗，再回到公路。"
+ if g.s.gap<=0:return "拉开雾距后再退出游戏。"
+ if g.s.inv[11]<=0:return "先给车补能，恢复行驶。"
+ if not g.profiles.eligible():return "处理完当前事件，恢复行驶再退出。"
+ return "行驶中退出游戏，按实际时间的 20% 前进。"
+
 func driver(p,advanced):
  var s=g.s
  var n=g.ui
- var a=g.book.battle.view
- var height=156 if advanced else 218
+ var v=g.book.view
+ var height=156 if advanced else 195
  var r=Rect2(0,62,960,height)
- n.draw_rect(Rect2(0,62,960,537),Color("14141d"))
- a.bg(n,"autodash",r,0.39)
- g.skin.mist(Rect2(0,62,515,height),Color("100f1afa"),Color("12101b00"),true)
- g.skin.mist(Rect2(621,62,339,height),Color("11101c00"),Color("10101bef"),true)
- g.skin.mist(Rect2(0,r.end.y-78,960,81),Color("18121a00"),Color("14141d"))
- var state=g.pilot() and not g.paused
+ n.draw_rect(Rect2(0,62,960,537),Color("14161f"))
+ g.book.battle.view.bg(n,"autodash",r,0.39)
+ g.skin.mist(Rect2(0,62,540,height),Color("100f1afa"),Color("12101b00"),true)
+ g.skin.mist(Rect2(570,62,390,height),Color("11101c00"),Color("10101bf5"),true)
+ g.skin.mist(Rect2(0,r.end.y-91,960,91),Color("17131a00"),Color("14161f"))
  var active=g.profiles.eligible()
- g.ui_type(35,107,"驾驶策略",25,PAPER,true)
- var info="自动驾驶" if state else ("已暂停" if g.paused else "手动驾驶")
- n.draw_circle(Vector2(174,100),4,MINT if state else GOLD)
- g.ui_type(185,106,info,15,MINT if state else GOLD,true)
- g.ui_type(36,137,g.SCENES[g.area82()]+"   /   %.2f km"%s.d,15,DIM)
- # Put the explicit full-time control first in keyboard focus order.
+ g.ui_type(35,106,"驾驶模式",20,PAPER,true)
+ var note=["你来处理沿途事件，武器自动开火。","现在由你驾驶，切到小窗后自动接管。","大小窗都自动驾驶，沿途按规则处理事件。"][p.pilot]
+ if p.pilot==1 and g.mini:note="小窗正在自动驾驶，切回大窗后由你接管。"
+ if g.paused:note="游戏已暂停。按空格后，按所选模式继续。"
+ v.fit(36,138,note,442,14,PAPER)
+ # Preserve the first keyboard focus on the full-time option.
  for j in [2,1,0]:
-  var slot=Rect2(32+114*j,162 if advanced else 201,111,43)
-  var label=["手动","仅小窗","全程自动"][j]
-  var note=["你来决定沿途事件。武器仍然自动开火。","只在小窗启用自动驾驶。从小窗行驶中退出可离线挂机。","大窗和小窗均自动驾驶。行驶中退出即可离线挂机。"][j]
-  g.slab(slot,g.set_pilot.bind(j),label,p.pilot==j,true,"",15,note)
+  var slot=Rect2(32+125*j,163 if advanced else 182,119,40)
+  var label=["手动","仅小窗自动","全程自动"][j]
+  var hint=["自己决定沿途事件，武器仍会自动开火。","仅小窗启用自动驾驶。公路右上角可切换窗口。","大窗和小窗都自动驾驶，按驾驶规则处理沿途事件。"][j]
+  g.slab(slot,g.set_pilot.bind(j),label,p.pilot==j,true,"",14,hint)
  if advanced:
-  g.slab(Rect2(752,160,171,42),g.toggle_policy94,"返回驾驶台",false,true,"left",15)
+  g.slab(Rect2(752,160,171,42),g.toggle_policy94,"返回驾驶台",false,true,"left",14)
   return
+ v.text(921,104,"离线行驶已就绪" if active else "离线行驶未开启",15,MINT if active else PAPER,true,1)
+ v.fit(921,137,offline_note(),348,14,PAPER,false,1)
+ g.slab(Rect2(756,182,171,40),g.toggle_policy94,"驾驶规则",false,true,"gear",14,"调整开箱、补给、升级与自动分解")
  var about=range_preview()
  var prefix="≥ " if about.floor else ""
- var title="离线就绪" if active else ("等待上路" if g.pilot() else "离线未开启")
- g.ui_type(922,106,title,18,MINT if active else GOLD,true,1)
- g.ui_type(922,135,"按实际时间的 20% 行驶",14,PAPER,false,1)
- g.slab(Rect2(731,223,191,45),g.toggle_policy94,"驾驶规则",false,true,"gear",16,"设置开箱、补给与自动分解")
+ v.text(34,287,"离线预估",15,PAPER,true)
+ v.text(142,287,"按实际时间的 20% 行驶" if not active else "按当前设置估算",13,DIM)
+ v.line(32,302,895)
  var stats=[
-  ["可行驶",prefix+"%.1f km"%about.km,s.inv[11]/12.0,GOLD,"fuel","按当前能耗估算"+("，含备用能源" if p.fuel else "，未计储备")+"。已计装备回能。"],
-  ["预计时长",prefix+g.profiles.OFFLINE.duration(about.seconds),s.journey.driver/100.0,MINT,"face","表针为驾驶员生命。饥饿和黑雾可能导致提前停车。"],
-  ["沿途补给",("未启用" if not g.book.auto_arm() and s.n>0 else ("本次跳过" if p.chest==0 else ("约 %d 箱"%about.boxes))),clampf(s.get("progress96",0.0)/10.0,0,1),Color("8fd7f5"),"pouch","距下一次搜索 %.1f km。离线行驶每 10 km 搜索一次。"%(10.0-s.get("progress96",0.0))]]
+  ["可行驶",prefix+"%.1f km"%about.km,"fuel","按当前能耗估算"+("，含备用能源" if p.fuel else "，未计储备")+"。已计装备回能。"],
+  ["现实时间",prefix+g.profiles.OFFLINE.duration(about.seconds),"speed","按离线速度折算。饥饿和黑雾可能导致提前停车。"],
+  ["沿途补给",("未启用" if not g.book.auto_arm() and s.n>0 else ("本次跳过" if p.chest==0 else ("约 %d 箱"%about.boxes))),"pouch","距下一次搜索 %.1f km。离线行驶每 10 km 搜索一次。"%(10.0-s.get("progress96",0.0))]]
  for j in 3:
-  var x=30+j*304
+  var x=34+j*302
   var stat=stats[j]
-  dial(Vector2(x+59,359),stat[2],stat[3],stat[4])
-  g.ui_type(x+130,348,stat[0],15,DIM,true)
-  g.book.view.fit(x+128,386,stat[1],163,23,PAPER,true)
-  if j:n.draw_rect(Rect2(x-7,320,1,78),Color("463f40"))
-  if g.hot(Rect2(x,297,293,128)):g.hover_tip=stat[5]
+  icon(n,stat[2],Vector2(x+33,356),42)
+  v.text(x+78,344,stat[0],13,DIM)
+  v.fit(x+78,375,stat[1],200,19,PAPER,true)
+  if j:n.draw_rect(Rect2(x-8,329,1,54),Color("403d41"))
+  if g.hot(Rect2(x,313,285,87)):g.hover_tip=stat[3]
+ v.text(34,433,"自动驾驶设置",15,PAPER,true)
+ v.text(168,433,"点击切换",13,DIM)
  var arm=g.book.arm()
  var chest=arm and g.book.auto_arm() and p.chest!=0
  switcher(0,"pouch","回收臂",("仅稀有箱" if p.chest==2 or s.opts[0] else "自动开箱") if chest else ("已关闭" if arm else "击败拦路者"),chest,arm_toggle,"仅负责自动收取沿途物资" if arm else "击败黄昏收费站的拦路者可解锁",arm)
  switcher(1,"shield","危急停车","已开启" if p.protect else "关闭",p.protect,g.cycle_policy.bind("protect"),"耐久、生命过低或能源耗尽时暂停自动驾驶")
  switcher(2,"repair","自动维修",["关闭","耐久低于 40%","耐久低于 65%"][p.repair],p.repair>0,g.cycle_policy.bind("repair"),"自动驾驶时消耗维修包。库存 %d"%s.journey.kits)
  switcher(3,"fuel","自动补能","含储备 %.1f"%s.journey.reserve if p.fuel else "关闭",p.fuel,g.cycle_policy.bind("fuel"),"低能时切换储备能源。路过商人时可购买。")
- var foot=(about.risk + ("    ·    回收臂未启用" if not g.book.auto_arm() and s.n>0 else "")) if active else ("需解除暂停" if g.paused else ("回到公路行驶中退出，开始离线行车" if g.pilot() else ("小窗行驶中退出，可离线挂机" if p.pilot==1 else "启用自动驾驶后可离线行车")))
- g.ui_type(34,578,foot,14,GOLD if active and not p.protect else DIM)
+ var foot="预计停车原因    "+about.risk if active else "使用自动驾驶时，补给和战斗仍会消耗物资。"
+ v.fit(34,574,foot,656,14,GOLD if active and not p.protect else DIM)
  var count=g.profiles.ready_count()
  g.slab(Rect2(728,555,200,38),g.profiles.open,("领取补给   ×%d"%count if count else "档案与行车记录"),count>0,true,"book",14)
 

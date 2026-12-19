@@ -1000,6 +1000,7 @@ func run(game):
   away()
   forecasts()
   bad_data()
+  preload("res://check_guide10.gd").new().run(self)
  else:check(false,"missing --road-test")
  var dir=DirAccess.open(directory)
  if dir:

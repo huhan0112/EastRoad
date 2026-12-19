@@ -88,6 +88,7 @@ func next_target():
 func select(id):
  if not active() or lookup(id).is_empty():return
  state().focus=id
+ if group().size()>1:b.coach.learn(b.coach.TARGET)
  sync_target()
  g.fx.sound("metal")
 func sync_target():
@@ -114,6 +115,7 @@ func begin(kind,decoy=false):
  d.receipt={}
  d.recovered=false
  s.event="守关" if kind==4 else "追猎"
+ if kind==6:b.coach.learn(b.coach.HUNT)
  siege.enter(h)
  s.journey.battles+=1
  s.east98.cool=0.0
@@ -310,7 +312,7 @@ func mastery():
  var rank=clampi(int(intel*2.0),0,5)
  return 1.0+0.115*rank+0.16*b.frontier()+0.09*maxi(0,b.frontier()-b.area())
 
-func hurt(f,amount,display=true,crit=false):
+func hurt(f,amount,display=true,crit=false,volley_limit=0.0):
  if f.hp<=0:return
  var h=state()
  var p=view.center(f)
@@ -320,12 +322,14 @@ func hurt(f,amount,display=true,crit=false):
   if h.weaken>0:value*=1.34
   elif h.rotation>0 and h.special<=0:value*=0.68
   if h.special>0 and b.area()==5 and h.target!=f.id and h.focus!=h.target:value*=0.86
+ if volley_limit>0:value=minf(value,f.max*volley_limit)
  f.hp-=value
  if not f.boss and not b.hunt.leader(f) and f.hp>0 and f.hp/f.max<=b.rack_bonus(9)*0.01:f.hp=0.0
  f.kick=minf(1.0,f.kick+0.65)
  f.hits+=1
  if display:
-  if crit:g.drops.append([p+Vector2(0,-14),"暴击 %d"%roundi(value),g.FIRE,0.0])
+  if volley_limit>0:g.drops.append([p+Vector2(0,-14),"齐射 %d"%roundi(value),g.BRASS,0.0])
+  elif crit:g.drops.append([p+Vector2(0,-14),"暴击 %d"%roundi(value),g.FIRE,0.0])
   else:g.floating(p+Vector2(0,-14),value,g.GOLD)
  if f.hp<=0:
   h.kills+=1
