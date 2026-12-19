@@ -608,8 +608,7 @@ func card(idx,c):
  var u=encounter_time()
  var panel=Rect2(722,81,458,285)
  g.dash.mist(Rect2(631,49,569,364),Color("100d1900"),Color("080916a3"),true)
- g.dash.pad(Rect2(721,85,461,287),Color("08061375"),Color.TRANSPARENT,6)
- g.dash.pad(panel,Color("14141cfc"),Color("5c4d4a"),5)
+ g.cockpit.panel(g,panel)
  g.dash.mist(Rect2(724,83,454,197),Color(c,0.11),Color(c,0))
  g.box(g,740,81,152+roundf(84*smoothstep(0.0,1.0,u)),2,c)
  var rect=Rect2(739,101,157,157)
@@ -634,9 +633,16 @@ func card(idx,c):
     var a=0.88*sin(q*PI)
     g.dash.star(817+sin(7*j)*47,183-q*65,3+j%2,Color(c,a))
  elif idx==2:
-  var id=g.east.gate()
-  g.east.view.backdrop(g,id+1,Rect2(741,103,153,153))
-  g.east.view.draw_king(g,id,Vector2(816,245),2 if not g.reduced and fposmod(g.t,3.9)<0.46 else 0,0.52)
+  var id=g.book.SITE[g.book.area()]
+  var wind=not g.reduced and fposmod(g.t,3.9)<0.46
+  if id>=0:
+   g.east.view.backdrop(g,id+1,Rect2(741,103,153,153))
+   g.east.view.draw_king(g,id,Vector2(816,245),2 if wind else 0,0.52)
+  else:
+   var view=g.book.battle.view
+   view.bg(g,view.scenery(1,g.book.area()),Rect2(741,103,153,153))
+   var type=["","","larva","","mauler","crow"][g.book.area()]
+   view.sprite(g,type,Vector2(816,234),1 if wind else 0,0.56)
  elif idx==1:
   g.draw_texture_rect(trader,Rect2(741,103,153,153),false)
  else:g.habitat.portrait(g,0 if idx==0 else 1,Rect2(741,103,153,153))

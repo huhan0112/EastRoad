@@ -78,7 +78,7 @@ func mitigate(dmg,front):
   var a=slots[i]
   if a.is_empty() or a[1]<=0:continue
   var k=int(a[0])
-  var ratio=[0.22,0.34 if front else 0.25,0.25 if front else 0.42,0.48 if g.Route.region(g.s.d)==4 else 0.26,0.19,0.35][k]
+  var ratio=[0.22,0.34 if front else 0.25,0.25 if front else 0.42,0.48 if g.book.area()==4 else 0.26,0.19,0.35][k]
   var blocked=minf(dmg*ratio,a[1])
   a[1]-=ceili(blocked)
   if k==4:g.s.journey.guard=minf(g.trip.max_guard(),g.s.journey.guard+2)

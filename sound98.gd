@@ -14,7 +14,7 @@ var levels=[0.0,0.0,0.0]
 func init(game):
  g=game
  if g.testing():return
- for key in LOOPS+["call","answer","alert","shield"]:
+ for key in LOOPS+["call","answer","alert","shield","cable","snap","horn","diesel","stamp","radio"]:
   var voice=AudioStreamPlayer.new()
   var path="res://fx/east_"+key+".wav"
   var stream:AudioStreamWAV
@@ -49,6 +49,9 @@ func cue(key):
  elif key=="call":
   duck=2.8
   voice.volume_db=-13
+ elif key in ["horn","diesel","cable","snap","stamp","radio"]:
+  duck=maxf(duck,0.65)
+  voice.volume_db={"horn":-17,"diesel":-15,"cable":-12,"snap":-10,"radio":-16,"stamp":-9}[key]
  elif key=="shield":
   duck=maxf(duck,0.55)
   voice.volume_db=-8
@@ -84,8 +87,9 @@ func update(dt):
  var start=g.s.is_empty() or g.s.dead
  var fighting=not start and g.combat()
  var at_home=not start and g.desk.visible and g.tab==7 and g.profiles.screen<0
- var speed=clampf(g.speed_fx,0.0,1.75) if not start and g.moving() else 0.0
+ var speed=clampf(g.speed_fx,0.0,1.75) if not start and g.moving() and not g.book.film.active() else 0.0
  var base=0.37 if start else (0.255 if at_home else (0.105 if fighting else 0.157))
+ if g.book.film.active():base=0.30
  var beat=0.0 if not fighting else (0.36 if g.east.boss() else 0.215)
  var engine=0.0 if at_home else 0.047*minf(1.3,speed)
  var gain=0.0 if quiet else (0.31 if duck>0 else 1.0)

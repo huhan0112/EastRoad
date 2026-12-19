@@ -61,6 +61,18 @@ static func summary(g):
  var k=["伤害","伤害","减伤","节能","车速","战利零件"][g.kind]
  out[k]=out.get(k,0)+roundi(rank(g)*[100,100,23,30,20,70][g.kind])
  return out
+# A spare may have a stronger transplantable roll even when its total
+# benefit is lower. Protect both the raw roll and its effect on this chassis.
+static func covers(owned,item):
+ if owned.kind!=item.kind or model(owned)!=model(item):return false
+ if owned.grade<item.grade or owned.level<item.level:return false
+ for key in item.mods:
+  if owned.mods.get(key,0)<item.mods[key]:return false
+ var former=summary(owned)
+ var candidate=summary(item)
+ for key in candidate:
+  if former.get(key,0)<candidate[key]:return false
+ return true
 static func initialize(d):
  if not d.has("gear"):
   d.gear=[]
@@ -77,4 +89,5 @@ static func initialize(d):
   for g in d.gear:
    for k in ["id","grade","kind","level","plus"]:g[k]=int(g[k])
    g.model=clampi(int(g.get("model",0)),0,2)
+   for key in g.mods:g.mods[key]=int(g.mods[key])
   for i in 6:d.slots[i]=int(d.slots[i])

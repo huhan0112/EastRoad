@@ -27,7 +27,7 @@ func x():
  return roundf(480.0+e.data().roadside[0]*SCALE)
 
 func allowed():
- return not g.demo and not g.s.dead and g.s.n>=4 and not g.pilot() and not g.mini and g.s.event=="" and g.moving()
+ return not g.demo and not g.s.dead and g.s.n>=4 and (g.book.auto_arm() or (not g.pilot() and not g.mini)) and g.s.event=="" and g.moving()
 
 func visible():
  return allowed() and x()<=1310 and x()>=-110
@@ -47,7 +47,9 @@ func advance(dist):
   if not e.first_east() and e.data().branch==0:next_km=minf(next_km,g.s.journey.next_threat)
   if next_km-g.s.d<0.11 and a[0]<0.070:return
  a[0]-=dist
- if x()< -110:next(a)
+ if g.book.auto_arm() and x()<=735 and reachable():
+  collect()
+ elif x()< -110:next(a)
 
 func collect():
  if not reachable():return
@@ -75,7 +77,7 @@ func paint():
  g.shadow(g,Vector2(px,289),70,6)
  if ready:g.dash.light(px,265,152,96,g.BRASS,0.23)
  g.draw_texture_rect_region(sheet,r,Rect2(a[1]%3*216,int(a[1]/3)*118,216,118),Color.WHITE if ready else Color("aba1a4"))
- if not ready:return
+ if not ready or g.book.auto_arm():return
  var lx=clampf(px,398,1103)
  var by=147 if g.reduced else 147+roundi(2*sin(g.t*5))
  var mark=Rect2(lx-78,by,156,35)

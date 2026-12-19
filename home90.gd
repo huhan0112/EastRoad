@@ -641,7 +641,7 @@ func hub93(h):
 func clue98(i):
  if i==2:g.page(6)
  elif i in [3,4,5]:
-  g.page(9)
+  g.page(12)
   g.east.select([3,4,5].find(i))
  else:
   g.desk.hide()

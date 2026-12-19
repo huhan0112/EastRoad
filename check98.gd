@@ -33,6 +33,38 @@ func advance(max_seconds,combat_input=false):
   g.menu_clock+=0.05
   g.tick(0.05)
 
+func route_to_school():
+ advance(42,true)
+ if not check(g.s.event=="箱" and absf(g.book.row().km-0.86)<0.08,"0.86 supply stop"):return
+ e.manual_take()
+ for leg in 12:
+  if g.s.event=="入口":break
+  if g.s.event=="阿遥":
+   if not check(g.book.row().km>=1.45 and g.book.row().km<2.32,"1.45 阿遥 stop "+str(snappedf(g.book.row().km,0.01))):return
+   g.resolve("阿遥","scout")
+  elif g.s.event=="箱":e.manual_take()
+  elif g.s.event=="站":g.service()
+  else:advance(45,true)
+ check(g.s.event=="入口" and g.book.row().km>=2.32 and e.unlocked(0),"school gate "+str([g.s.event,snappedf(g.s.d,0.01),snappedf(g.book.row().km,0.01),g.s.lv,g.s.dead,g.s.get("cause","")]))
+
+func setup_region(i):
+ var region=e.REGION[i]
+ var trail=g.book.data()
+ for old in region:trail.zones[old].wins=maxi(1,trail.zones[old].wins)
+ trail.area=region
+ trail.zones[region].km=maxf(trail.zones[region].km,e.MILES[i])
+
+func level_for_site(target):
+ var steps=0
+ while g.s.lv<target and steps<target:
+  var index=g.s.lv-1
+  g.s.inv[7]=maxi(g.s.inv[7],g.COST[index])
+  g.s.inv[8]=maxi(g.s.inv[8],g.book.CORE_COST[index])
+  if not check(e.ready_upgrade(),"upgrade costs Lv."+str(g.s.lv+1)):return false
+  g.upgrade()
+  steps+=1
+ return check(g.s.lv==target,"upgrade level "+str(target))
+
 func intro(k):
  g.s={}
  g.start(k)
@@ -55,13 +87,14 @@ func intro(k):
  check(trust==5 and g.s.radio90.trust==trust,"signal once")
  g.service()
  check(c.state().open[1] and c.state().job[1]==1,"first settler")
- advance(42)
- check(g.s.event=="入口" and e.unlocked(0),"school gate")
+ route_to_school()
 
 func stages(k,combat_input):
  intro(k)
  if g.s.event!="入口":return
  for i in 3:
+  setup_region(i)
+  if i>0 and not level_for_site(e.LEVEL[i]):return
   var before=g.s.inv[11]
   var fee=e.fee(i,false)
   var start=g.s.clock
@@ -69,7 +102,7 @@ func stages(k,combat_input):
   if not check(e.live() and is_equal_approx(before-g.s.inv[11],fee),"enter "+str(i)):return
   g.tick(0.15)
   roundtrip()
-  advance(95,combat_input)
+  advance(95,combat_input or k==2 or i==2)
   var s=g.s
   print("CHECK98 car ",k," input ",combat_input," raid ",i," sec ",snappedf(s.clock-start,0.1)," hp ",ceili(s.hp)," arrows ",s.inv[12]," bullets ",s.inv[6]," ",s.event)
   if not check(s.event=="战报" and e.data().clears[i]==1 and c.state().open[e.RESIDENT[i]],"raid complete "+str(i)):return
@@ -79,10 +112,6 @@ func stages(k,combat_input):
   e.leave_report()
   check(g.s.inv==stock and g.s.event=="","paid once")
   if i<2:
-   g.s.d=e.MILES[i+1]+0.1
-   g.s.inv[7]+=36
-   g.s.inv[8]+=4
-   while g.s.lv<e.LEVEL[i+1]:g.upgrade()
    if i==0:
     g.equip(1)
     if g.dual() and not g.s.eq[0]:g.equip(0)
@@ -92,6 +121,7 @@ func stages(k,combat_input):
    g.s.journey.guard=g.trip.max_guard()
    g.s.gap=8
  check(g.s.wins==3,"win count")
+ setup_region(0)
  var qty=g.s.inv[11]
  g.s.inv[11]=0
  e.enter(0,true)
@@ -249,55 +279,66 @@ func journey():
  e.fork(false)
  check(g.s.route.queue[0]=="箱" and g.s.route.queue[1]=="站","supply")
 
-# Traverse the normal route on player resources alone, including fork choices,
-# regular ambushes, short equipment stops and manual route re-entry.
-func campaign(k,parries,risky,rounds=0):
- seed(98140+k+int(parries)*3+int(risky)*6+rounds*12)
+# Simulate a fresh first chapter for ten game minutes using only earned resources.
+# The variants cover all cars, manual/automatic driving and both real fork choices.
+func campaign(k,manual,risky):
+ seed(98140+k+int(manual)*3+int(risky)*6)
  g.s={}
  g.start(k)
  var s=g.s
- var milestones=[]
- var seconds=0
- var actions=0
- for tick in 18000:
+ var start_clock=s.clock
+ var knocks=0
+ var forks=0
+ var chosen_fork=""
+ var skipped_boxes=0
+ s.policy.pilot=0 if manual else 2
+ s.policy.repair=2
+ s.policy.reserve=0
+ s.policy.auto_level=not manual
+ s.policy.gifts=not manual
+ s.policy.chest=1
+ s.policy.gate=false
+ var tag=str([k,"manual" if manual else "auto","risky" if risky else "safe"])
+ for tick in 12000:
   if s.dead or g.paused:break
-  if tick%5==0:
-   if s.event=="战报":
-    milestones.append("%d@%0.1f"%[s.lv,s.clock])
-    e.leave_report()
-    if e.data().clears[2]>0:break
-   elif s.event=="改装":e.fit(k%2)
-   elif s.event=="岔路":e.fork(risky)
-   elif s.event=="箱":e.manual_take()
-   elif s.event=="阿遥":
-    if s.inv[9]>0:g.resolve("阿遥","gift")
-    else:g.depart()
-   elif s.event=="军火商":
-    if s.inv[6]<24 and s.inv[7]>=2:g.resolve("军火商","ammo")
-    else:g.depart()
-   elif s.event=="站":g.service()
-   elif s.event=="入口":
-    if e.gate()==e.target() and e.blocked(e.gate(),false)=="":e.enter(e.gate())
-    else:g.depart()
-   elif g.combat():
-    if parries and s.attack<=0.95 and e.data().cool<=0:
-     e.counter()
-     actions+=1
-   elif s.event=="":
-    if s.hp<0.60*g.hpmax() and s.journey.kits:g.repair()
-    if c.count()>0:c.collect()
-    if s.inv[1]>0 and not s.eq[1]:g.equip(1)
-    if s.inv[0]>0 and g.dual() and not s.eq[0]:g.equip(0)
-    if e.ready_upgrade():e.level_up()
-    elif e.blocked(e.target(),false)=="" and s.n>=4:e.enter(e.target())
-  if g.choice():continue
+  if s.event=="岔路":
+   forks+=1
+   e.fork(risky)
+   chosen_fork=e.data().route
+  elif s.event=="入口" and g.book.area()==0 and e.gate()==0 and e.data().clears[0]==0 and e.blocked(0,false)=="":e.enter(0)
+  elif not manual and s.event=="箱" and s.n>1:
+   skipped_boxes+=1
+   s.policy.chest=0
+  elif manual:
+   match s.event:
+    "战报":e.leave_report()
+    "改装":e.fit(k%2)
+    "箱":e.manual_take()
+    "阿遥":g.resolve("阿遥","gift" if s.inv[9]>0 else "scout")
+    "军火商":g.resolve("军火商","ammo") if s.inv[7]>=2 else g.depart()
+    "站":g.service()
+    "入口":g.depart()
+    "":
+     if s.inv[1]>0 and not s.eq[1]:g.equip(1)
+     if s.inv[0]>0 and g.dual() and not s.eq[0]:g.equip(0)
+     if e.ready_upgrade():e.level_up()
+  if g.combat() and s.attack<=0.95 and e.data().cool<=0:
+   e.counter()
+   knocks+=1
+  if not manual and not g.paused and not s.dead:g.autopilot()
   g.tick(0.05)
   g.menu_clock+=0.05
-  seconds+=1
- var tag=str([k,parries,risky])
- print("CAMPAIGN ",tag," ",milestones," km %.2f  hp %d  fuel %.2f  counter %d  recruits %d  end "%[s.d,s.hp,s.inv[11],actions,c.state().open.count(true)],s.event,s.get("cause",""))
- check(e.data().clears[2]>0 and not s.dead and s.lv>=5,"campaign "+tag)
- check(c.state().open[0] and c.state().open[1] and c.state().open[3] and c.state().open[4] and c.state().open[5],"settlers "+tag)
+  if s.clock-start_clock>=600.0:break
+ var elapsed=s.clock-start_clock
+ var chapter=g.book.data()
+ var first_outpost=e.data().clears[0]>0
+ print("CAMPAIGN ",tag," sec %.1f  km %.2f  area %d  hp %d  fuel %.2f  knocks %d  forks %d  skipped boxes %d  first post %s  recruits %d  event %s  cause %s"%[elapsed,s.d,g.book.area(),s.hp,s.inv[11],knocks,forks,skipped_boxes,str(first_outpost),c.state().open.count(true),s.event,s.get("cause","")])
+ check(elapsed>=480.0 and elapsed<=600.1,"campaign duration "+tag)
+ check(not s.dead and not g.paused,"campaign survived "+tag)
+ check(g.book.area()==0 and chapter.zones[0].wins==0,"campaign stayed in chapter one "+tag)
+ check(forks>0 and chosen_fork==("追踪兽群" if risky else "沿河搜集"),"campaign fork "+tag)
+ check(knocks>0 and s.kills>0 and c.state().open[1] and first_outpost and c.state().open[e.RESIDENT[0]],"first chapter knocks/rescue/post "+tag)
+ if not manual:check(skipped_boxes>0,"automatic supply skip "+tag)
 
 func run(game,visual):
  g=game

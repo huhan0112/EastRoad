@@ -70,6 +70,13 @@ func crew(g):
   expect(g.boxes[j].get_height()<g.boxes[j+1].get_height(),"lid")
  expect(g.habitat.GOODS==[12,9,11,7,8,10],"goods")
 
+func prepare_region(g,id):
+ var region=g.east.REGION[id]
+ var trail=g.book.data()
+ for old in region:trail.zones[old].wins=maxi(1,trail.zones[old].wins)
+ trail.area=region
+ trail.zones[region].km=maxf(trail.zones[region].km,g.east.MILES[id])
+
 func combat(g):
  var e=g.east
  for id in 3:
@@ -77,7 +84,8 @@ func combat(g):
    g.s={}
    g.start(id)
    var s=g.s
-   s.lv=[2,4,6][id]
+   prepare_region(g,id)
+   s.lv=e.LEVEL[id]
    s.d=[0.82,2.7,5.5][id]
    s.hp=g.hpmax()
    s.inv[0]=1

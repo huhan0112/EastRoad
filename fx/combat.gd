@@ -194,10 +194,18 @@ func _draw_shot(at: Vector2, delta_pos: Vector2, t: float, fr: int, kind: String
   if t<0.395:
    var shell := at+Vector2(-dir*(23+78*t),-6-117*t+495*t*t)
    _tile(6,1,shell,t*29,Vector2.ONE,Vector2(32,32))
- elif t<0.096:
-  var f := t/0.096
-  var tip := at+delta_pos*minf(1.0,0.19+f)
-  draw_line(at+delta_pos*f*0.77,tip,Color(1.0,0.80,0.56,0.48*(1.0-f)),2)
-  _tile(6,0,tip,angle,Vector2.ONE,Vector2(53,32))
+ elif t<0.115:
+  var f:=t/0.115
+  var u:=minf(1.0,0.1+f)
+  var rise:=clampf(delta_pos.x*0.118,0.0,42.0)
+  var tip:=at+delta_pos*u-Vector2(0,4.0*rise*u*(1.0-u))
+  var last:=at
+  for i in 6:
+   var part:=u*float(i+1)/6.0
+   var next:=at+delta_pos*part-Vector2(0,4.0*rise*part*(1.0-part))
+   draw_line(last,next,Color(1.0,0.80,0.56,(0.15+0.065*i)*(1.0-f)),1.7)
+   last=next
+  var tangent:=(delta_pos-Vector2(0,4.0*rise*(1.0-2.0*u))).angle()
+  _tile(6,0,tip,tangent,Vector2.ONE,Vector2(53,32))
  if fr<8:
   _tile(ROW[kind],fr,at,angle,Vector2(1.22,1.22),Vector2(4,32))

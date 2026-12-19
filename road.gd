@@ -1,13 +1,15 @@
 extends Node2D
 
 var SAVE="user://road-v5.json"
+var cockpit=preload("res://cockpit10.gd").new()
+var book=preload("res://campaign10.gd").new()
 var east=preload("res://expedition98.gd").new()
 var rider95=preload("res://rider95.gd").new()
 var profiles=preload("res://profile95.gd").new()
 const NAMES=["普通摩托车", "赤焰 · 巡航重机", "赤焰 · 突击四轮", "赤焰皮卡", "赤焰 · 破障", "赤焰 · 重锤", "赤焰 · 铁骑", "赤焰 · 熔炉", "赤焰 · 破军", "赤焰 · 天罚", "电动三轮车", "黄沙 · 厢式三轮", "黄沙 · 微型宿营车", "黄沙房车", "黄沙 · 营地", "黄沙 · 堡垒", "黄沙 · 远行", "黄沙 · 绿洲", "黄沙 · 天穹", "黄沙 · 方舟", "山地摩托车", "蓝隼 · 拉力摩托", "蓝隼 · 沙丘越野", "蓝隼跑车", "蓝隼 · 疾风", "蓝隼 · 流星", "蓝隼 · 逐光", "蓝隼 · 掠影", "蓝隼 · 飞翼", "蓝隼 · 光梭"]
 const ITEMS=["尾弩","机枪","装甲底架","节油器","涡轮","风铃","子弹","零件","核心","食物","药品","汽油","弩箭"]
 const DESC=["后向攻击 10","双向攻击 7 · 连射","伤害降低 35%","油耗降低 30%","车速提高 15%","车内装饰","机枪专用 · 一次一发","改装与制造","升级与精密制造","饱食 +30 · 也可赠予车友","治疗疾病 · 恢复 25 生命","油箱容量 12 L","尾弩专用 · 一次一支"]
-const TECH=["底盘","稀有筛选","机械臂","危险弃箱","快速拾取","双武器","乘员舱","农场","密友支援","救援舱"]
+const TECH=["底盘","稀有筛选","组合槽","危险弃箱","快速拾取","双武器","乘员舱","农场","密友支援","救援舱"]
 const RECIPES=[[0,"7.7.7..7.","基础"],[6,"...777...","基础"],[2,"7777.7.7.","铁匠上车"],[3,".7.787.7.","获得核心"],[4,"7.7.8.7.7","稀有箱图纸"],[1,"778.67.7.","通关学校"],[5,".7..7..7.","阿遥好感 20"],[12,".7..7....","基础"]]
 const GOLD=Color("ffcb76")
 const INK=Color("171d29")
@@ -36,6 +38,7 @@ var board="........."
 var reset_until=0
 var paused=false
 var mini=false
+var large_window=true
 var cabin=preload("res://cabin91.gd").new()
 var armor_shop=preload("res://patch90.gd").new()
 var home=preload("res://home90.gd").new()
@@ -85,7 +88,7 @@ var next_draw=0.0
 var next_terminal=0.0
 const SCENES=Route.AREAS+["废弃学校","服务站","军火商","车友营地","风蚀峡谷","霓虹港湾","碧潭飞瀑","极光雪岭","熔铁工厂","月下高架"]
 func trail83():
- return Route.region(s.d)+(10 if fposmod(s.d,20.0)>=10 else 0)
+ return book.area()+(10 if fposmod(book.row().km,12.0)>=6.0 else 0) if book.valid() else Route.region(s.d)
 func area82():
  if demo:return demo_region
  match s.event:
@@ -135,7 +138,7 @@ const DARK=Color("10151f")
 const LIGHT=Color("fff4d9")
 const HP=Color("87d4b8")
 const BOOST=[0.90,0.94,0.97,1.0,1.05,1.10]
-const COST=[4,6,9,13,18,25,35,49,67]
+const COST=[4,108,396,990,1880,3220,5500,8990,13300]
 var bike_wheels=[[[-58, 27, 26.4], [61, 27, 26.4]], [[-69, 28, 26.7], [74, 28, 26.7]], [[-82, 33, 32.1], [67, 33, 32.1]], [[-55, 22, 21.9], [78, 22, 21.9]], [[-59, 23, 22.2], [86, 23, 22.2]], [[-79, 25, 25.1], [74, 25, 25.1]], [[-59, 29, 28.3], [56, 29, 28.3]], [[-65, 33, 31.6], [69, 33, 31.6]], [[-87, 29, 27.8], [77, 29, 27.8]]]
 const Loot=preload("res://gear.gd")
 const Route=preload("res://route.gd")
@@ -158,7 +161,7 @@ func init8(d):
  if d.get("version",0)<5:
   if d.n>0:d.route.next=minf(d.route.next,d.d+0.62)
   else:d.route.next=0.08
- d.version=5
+ d.version=6 if d.has("trail") else 5
  if not d.has("policy"):d.policy={}
  var defaults={"pilot":1,"chest":1,"repair":1,"fuel":false,"gifts":false,"shop":false,"gate":false,"protect":true,"reserve":10,"scrap":0,"auto_level":false}
  for k in defaults:
@@ -176,6 +179,7 @@ func reindex():
  armor_shop.ensure()
  radio.ensure()
  east.ensure()
+ book.ensure()
  cell_signature=[]
  gear_idx={}
  for g in s.gear:gear_idx[g.id]=g
@@ -184,6 +188,7 @@ func reindex():
  compare=false
  confirm_uid=0
 func rebuild():
+ book.spoils.invalidate()
  effects.clear()
  sort_cache.clear()
  for i in 6:
@@ -210,20 +215,19 @@ func cooldown(i):
  return Loot.DELAY[i][model(i)]/(1+bonus("攻速"))
 func fog_speed():
  if east.live():return east.wave_fog(s.east98.active,s.east98.hard)
- return Route.speed(s.d)-(0.05 if s.k==2 and s.lv>=6 else 0)
+ return book.fog()-(0.05 if s.k==2 and s.lv>=6 else 0)
 func log8(msg):
  notice_log.push_front(msg)
  if notice_log.size()>6:notice_log.pop_back()
 func duplicate_drop(g,data=null):
  if data==null:data=s
- if g.locked or g.grade>=data.policy.scrap or data.inv[g.kind]==0:return false
+ if g.locked or g.grade>=data.policy.scrap or g.grade>1 or g.get("plus",0)>0 or data.inv[g.kind]==0:return false
  for owned in data.gear:
-  if owned.kind==g.kind and Loot.model(owned)==Loot.model(g) and owned.grade>=g.grade:
-   return true
+  if Loot.covers(owned,g):return true
  return false
 func roll_item96(data,kind,grade,gold,drop):
  if grade<0:
-  grade=Loot.roll(gold,data.d)
+  grade=book.rarity(data,gold)
   if drop:
    data.pity+=1
    if data.pity>=10:grade=max(grade,3)
@@ -236,9 +240,9 @@ func roll_item96(data,kind,grade,gold,drop):
  g.model=randi_range(0,2) if grade!=6 and data.n>1 and drop else 0
  if g.grade==6:g.model=0
  return g
-func award(kind,grade=-1,gold=false,drop=false):
+func award(kind,grade=-1,gold=false,drop=false,deliberate=false):
  var g=roll_item96(s,kind,grade,gold,drop)
- if drop and pilot() and duplicate_drop(g):
+ if drop and not deliberate and pilot() and duplicate_drop(g):
   s.inv[7]+=Loot.yield_parts(g)
   log8("自动分解 "+Loot.name_of(g))
   return "分解 "+Loot.name_of(g)
@@ -289,6 +293,7 @@ func lock_gear(uid):
  if not gear_idx.has(uid):return
  var g=gear_idx[uid]
  g.locked=not g.locked
+ book.spoils.invalidate()
  confirm_uid=0
  save_game()
 func improve(uid):
@@ -330,6 +335,7 @@ func safety(reason):
  save_game()
 func autopilot():
  var p=s.policy
+ if s.event in ["回执","急送"] or book.battle.arena():return
  if s.event=="改装":
   east.cancel_fit()
   return
@@ -351,12 +357,12 @@ func autopilot():
  if s.inv[11]<=0 and s.event=="" and s.journey.refuel<=0:safety("能源耗尽，请求援")
  if s.gap<0.5 and s.event=="学校":safety("黑雾逼近，请处理")
  if paused:return
- if p.auto_level and s.lv<10 and s.inv[7]>=p.reserve+COST[s.lv-1] and s.inv[8]>0:upgrade()
+ if p.auto_level and east.ready_upgrade() and s.inv[7]>=p.reserve+COST[s.lv-1] and not combat():upgrade()
  match s.event:
   "箱":
    if s.gap<1.0+fog_speed()*trip.pick_seconds()/60.0 or p.chest==0 or (p.chest==2 and not s.gold) or (s.lv>=2 and s.opts[0] and not s.gold):
     depart()
-   elif s.n==1 or (s.lv>=3 and s.opts[1]):
+   elif s.n==1 or (book.auto_arm()):
     take()
     if s.n==1 and not s.eq[0] and not s.eq[1] and s.inv[0]>0:equip(0)
    else:depart()
@@ -368,54 +374,99 @@ func autopilot():
    elif p.shop and s.inv[7]>=p.reserve+2 and ((s.eq[0] and s.inv[12]<12) or (s.eq[1] and s.inv[6]<24 and not unique_effect(1))):resolve("军火商","ammo")
    else:depart()
   "入口":
-   if p.gate and east.data().clears[east.gate()]>0 and s.hp>=hpmax()*0.85 and s.gap>=5 and ((s.eq[1] and (s.inv[6]>=40 or unique_effect(1))) or (s.eq[0] and s.inv[12]>=18)):resolve("入口","enter")
+   if p.gate and book.SITE[book.area()]>=0 and east.data().clears[east.gate()]>0 and s.hp>=hpmax()*0.85 and s.gap>=5 and ((s.eq[1] and (s.inv[6]>=40 or unique_effect(1))) or (s.eq[0] and s.inv[12]>=18)):resolve("入口","enter")
    else:depart()
+func set_pilot(value):
+ if value<0 or value>2 or s.is_empty() or s.dead:return
+ s.policy.pilot=value
+ chrome_dirty=true
+ if not pilot() and safety_note!="":safety_note=""
+ save_game()
+ ui.queue_redraw()
+
 func cycle_policy(key):
  var p=s.policy
  if key=="reserve":p.reserve=(p.reserve+5)%25
  elif key in ["pilot","repair","chest","scrap"]:p[key]=(p[key]+1)%3
  else:p[key]=not p[key]
  save_game()
+func tow_price():
+ if s.rescues==0:return 0
+ return mini(15+book.area()*9,ceili(s.inv[7]*0.10))
+
 func tow():
- if not s.dead or s.rescues>0 or s.journey.driver<=0:return
+ if s.is_empty() or not s.dead:return
+ var fee=tow_price()
+ s.inv[7]=maxi(0,s.inv[7]-fee)
+ s.rescues+=1
  s.dead=false
- s.rescues=1
- s.lv=max(1,s.lv-1)
- if s.lv<7:s.crew=0
- for i in [7,8]:s.inv[i]=int(s.inv[i]/2.0)
- for i in 6:
-  if s.eq[i]:
-   for j in range(i+1,6):
-    if s.eq[j] and mount_group(i)==mount_group(j):
-     s.eq[j]=false
-     s.slots[j]=0
- s.hp=hpmax()*0.70
- s.gap=15.0
- s.inv[11]=max(4.0,s.inv[11])
+ s.hp=maxf(s.hp,hpmax()*0.70)
+ s.gap=maxf(4.0,s.gap)
+ s.inv[11]=maxf(3.0,s.inv[11])
+ s.journey.guard=trip.max_guard()
+ s.journey.food=maxf(50.0,s.journey.food)
+ s.journey.driver=maxf(65.0,s.journey.driver)
+ s.journey.sick=0
+ s.journey.sick_time=0.0
+ s.journey.refuel=0.0
+ s.journey.wait=0.0
+ s.journey.since_hit=0.0
  s.event=""
- if s.has("east98"):s.east98.active=-1
+ s.left=0.0
+ s.cause=""
+ s.east98.active=-1
+ s.east98.cool=0
+ s.east98.hunt=false
+ s.route.next=maxf(s.route.next,s.d+0.09)
+ s.journey.next_threat=maxf(s.journey.next_threat,s.d+0.18)
+ if not east.armed() and (s.eq[0] or s.eq[1]):book.resupply(s,14,22)
+ book.wreck()
  resume_run()
- reindex()
+ reset_until=0
  paused=false
  post_run=false
- say("救援完成，保留装备，底盘回退一级")
+ safety_note=""
+ say("车队送回公路" if not fee else "车队送回公路　·　零件 −%d"%fee)
+ mixer98.cue("horn")
  save_game()
+
+func abandon_trip():
+ if not s.dead or not post_run:return
+ if reset_until<Time.get_ticks_msec():
+  reset_until=Time.get_ticks_msec()+4200
+  return
+ reset_until=0
+ post_run=false
+
 func show_end():
- view82.sky(self,area82(),Rect2(0,0,1200,450))
- dash.mist(Rect2(0,0,1200,450),Color("0d09198c"),Color("130f1cf9"))
- dash.pad(Rect2(160,47,880,356),Color("15131cf2"),Color("a57a53"),12)
- dash.mist(Rect2(165,53,870,210),Color("84473542"),Color("36252800"))
- dash.icon("map",207,99,27,BRASS)
- label82(233,107,"本次旅程    /    "+s.get("cause","旅程结束"),21,BRASS)
- label82(193,179,"%.2f km"%s.d,44,IVORY)
- car_image95(self,s.k,stage(),662,75,331,125)
- box(self,193,208,815,1,IRON)
- label82(195,242,"击杀  %d       开箱  %d       据点通关  %d       车辆  Lv.%d       今日  %.2f km"%[s.kills,s.boxes,s.wins,s.lv,s.today],18,IVORY)
- label82(195,283,"驾驶员遇难，拖车无法救援。" if s.journey.driver<=0 else "本局拖车救援已使用" if s.rescues else "拖车救援会保留全部装备和里程，零件和核心减半，车辆最多回退一级。",16,ASH,0,false)
+ book.battle.view.bg(self,"shelter",Rect2(0,0,1200,450),0.70)
+ dash.mist(Rect2(0,0,1200,450),Color("0f0d190c"),Color("0c0d19ab"))
+ dash.mist(Rect2(360,0,840,450),Color("16111c00"),Color("0e101afc"),true)
+ dash.mist(Rect2(0,284,730,166),Color("110c1c00"),Color("181019e0"))
+ var rt=0.0 if reduced else menu_clock
+ dash.light(247,330,529,113,BRASS,0.32)
+ book.battle.view.bus(231,340,373)
+ shadow(self,Vector2(439,398),162,9)
+ car_image95(self,s.k,stage(),258,211,356,193)
+ cockpit.panel(self,Rect2(628,37,534,375))
+ var price=tow_price()
+ var confirm=reset_until>Time.get_ticks_msec()
+ label82(657,82,book.REGIONS[book.area()]+"    /    %.1f km"%s.d,16,BRASS)
+ label82(1133,82,"Lv.%d"%s.lv,16,IVORY,1)
+ label82(655,141,"车队赶到了",33,IVORY)
+ label82(657,183,("驾驶员昏迷" if s.journey.driver<=0 else s.get("cause","车辆损毁"))+"　·　连胜中断",17,FIRE)
+ label82(657,221,"保留车辆、装备、居民与已开放的路线。",16,IVORY,0,false)
+ box(self,657,246,469,1,IRON)
+ if confirm:label82(657,282,"再次确认将放弃本次旅程，仅保留家园和驾驶员。",15,FIRE)
+ else:label82(657,282,("修复车体，照料驾驶员　·　零件 −%d"%price) if price else "本次免费救援，修复车体并照料驾驶员。",15,JADE)
  road_btn(22,16,126,36,"档案  F2",profiles.open)
- road_btn(194,320,310,50,"重新选车",func():post_run=false,"swap",s.rescues>0)
- if mini:road_btn(848,74,159,34,"恢复大窗",mode,"wheel")
- if not s.rescues and s.journey.driver>0:road_btn(535,320,470,50,"呼叫拖车   ·   每局一次",tow,"car",true)
+ road_btn(661,321,158,51,"确认放弃" if confirm else "另起旅程",abandon_trip,"",false)
+ road_btn(832,321,296,51,"接受救援   Enter",tow,"repair",true,true,17)
+ if mini:road_btn(177,16,159,36,"恢复大窗",mode,"wheel")
+ if not reduced:
+  for j in 12:
+   var u=fposmod(rt*0.17+j*0.37,1.0)
+   box(self,roundf(23+46*j+sin(3*u)*19),roundf(354-224*u),2,2,Color(BRASS,0.72*sin(u*PI)))
 
 func ordered_gear():
  if sort_cache.is_empty():
@@ -457,24 +508,13 @@ func bind_hit(r,fn,tip=""):
  if (hot(r) or focus82==desk_hits.size()-1) and tip!="":hover_tip=tip
 
 func slab(r,fn,label,primary=false,enabled=true,mark="",size=15,tip=""):
- var over=hot(r) and enabled
- var tint=BRASS if primary else IVORY
- if not enabled:tint=Color("92848a")
- var base=Color("302f35") if not primary else BRASS
- if over:base=Color("444049") if not primary else Color("efd096")
- if not enabled:base=Color("222229")
- if primary and enabled:tint=Color("201911")
- var center=r.get_center()
- skin.pad(r,base,BRASS if over else (Color("625c58") if enabled else IRON),3)
- if mark!="":
-  var tw=strong.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
-  skin.icon(mark,center.x-tw/2-4,center.y,17,tint)
- ui_type(center.x+(11 if mark!="" else 0),center.y+size*0.37,label,size,tint,true,0.5)
+ cockpit.action(ui,r,label,primary,enabled,mark,size,hot(r),focus82==desk_hits.size())
  if enabled:bind_hit(r,fn,tip)
+ elif hot(r) and tip!="":hover_tip=tip
 # Navigation retains the original numeric routes and shortcuts.
 const GARAGE94=[0,1,2,5,3]
-const TRAVEL94=[9,8,4]
-const PAGES94=["背包","制造","载具","进化","驾驶","装甲","频道","家园","状态","路线"]
+const TRAVEL94=[9,10,12,8,4]
+const PAGES94=["背包","制造","载具","进化","驾驶","装甲","频道","家园","状态","地图","任务","模组","据点"]
 const TITLE94=17
 const BODY94=15
 const NOTE94=14
@@ -486,31 +526,12 @@ func nav_link94(x,w,title,target,on,major):
  ui_type(x+w/2.0,37,title,TITLE94 if major else BODY94,c,on,0.5)
  if on:box(ui,x+12,50,w-24,2,BRASS)
  bind_hit(r,page.bind(target))
-func nav81():
- box(ui,0,0,960,62,COAL)
- box(ui,0,61,960,1,IRON)
- var group=0 if tab in GARAGE94 else (1 if tab==7 else (2 if tab==6 else 3))
- var targets=[0,7,6,9]
- for i in 4:
-  var x=12+i*78
-  nav_link94(x,78,["车库","家园","频道","旅程"][i],targets[i],group==i,true)
-  if (i==2 and radio.unread()) or (i==3 and trip.warning()):
-   skin.gem(x+65,21,4,FIRE)
- box(ui,338,19,1,24,IRON)
- var links=GARAGE94 if group==0 else (TRAVEL94 if group==3 else [])
- for j in links.size():
-  var id=links[j]
-  nav_link94(348+j*66,66,PAGES94[id],id,tab==id,false)
- if group==1:
-  ui_type(365,37,"亚空间家园",BODY94,ASH)
- if group==2:ui_type(365,37,"车载电台",BODY94,ASH)
- slab(Rect2(684,14,72,34),profiles.open,"领取" if profiles.ready_count()>0 else "档案",profiles.ready_count()>0,true,"",14,"驾驶员与存档   F2")
- slab(Rect2(766,14,78,34),settings.bind(1),"少动态" if reduced else "震屏",false,true,"",NOTE94,"H  切换震屏和环境动态")
- slab(Rect2(856,14,80,34),pause_run,"继续" if paused else "暂停",paused,true,"",BODY94)
+func nav81():cockpit.nav()
 
 func road_state94():
  if safety_note!="":return "保护停车"
  if paused:return "已暂停"
+ if reading10():return "停车查阅中"
  if choice():return "车辆与黑雾已暂停"
  if s.event=="箱":return "等待开箱，雾仍在追"
  if s.event=="学校":return "副本剩余 %d 秒"%ceili(s.left)
@@ -522,7 +543,7 @@ func road_state94():
 
 func footer81():
  var urgent=choice() or s.event=="箱" or combat() or s.gap<=2 or s.inv[11]<=0 or safety_note!=""
- var can_level=(tab in [2,3,5,9] or (tab==0 and east.ready_upgrade())) and s.lv<10 and not choice() and s.event!="箱"
+ var can_level=not book.caliper.active() and (tab in [2,3,5] or (tab==0 and east.ready_upgrade())) and s.lv<10 and s.lv<book.limit() and not choice() and s.event!="箱"
  box(ui,0,599,960,81,COAL)
  box(ui,0,599,960,1,IRON)
  ui_type(INSET94,635,road_state94(),BODY94,FIRE if urgent else IVORY,true)
@@ -530,21 +551,33 @@ func footer81():
  if can_level:
   var cost=COST[s.lv-1]
   ui_type(220,635,"%s   Lv.%d"%[NAMES[s.k*10+stage()],s.lv],BODY94,IVORY,true)
-  ui_type(220,658,"零件 %d / %d     核心 %d / 1"%[s.inv[7],cost,s.inv[8]],NOTE94,ASH)
-  slab(Rect2(470,619,290,40),east.offer,"升级 Lv.%d   ·   %s"%[s.lv+1,slot_info(s.k,s.lv+1)],not urgent,not combat() and s.inv[7]>=cost and s.inv[8]>0,"",NOTE94)
+  ui_type(220,658,"零件 %d / %d     核心 %d / %d"%[s.inv[7],cost,s.inv[8],book.CORE_COST[s.lv-1]],NOTE94,ASH)
+  slab(Rect2(470,619,290,40),east.offer,"升级 Lv.%d   ·   %s"%[s.lv+1,slot_info(s.k,s.lv+1)],not urgent,not combat() and east.ready_upgrade(),"",NOTE94)
  else:
   var msg="耐久 %d%%     %s %d%%"%[roundi(100.0*s.hp/hpmax()),"电量" if electric() else "油量",roundi(100*s.inv[11]/12.0)]
-  if not urgent and Time.get_ticks_msec()<notice_end and not (tab==7 and bag_notice==east.camp.note):msg=bag_notice.left(32)
+  if not combat() and Time.get_ticks_msec()<notice_end and not (tab==7 and bag_notice==east.camp.note):msg=bag_notice.left(32)
+  elif tab in [2,3,5] and s.lv>=book.limit() and s.lv<10:msg="本区底盘上限 Lv.%d　·　击败%s后继续改装"%[s.lv,book.BOSS[book.frontier()]]
+  elif book.caliper.active():msg="移植将拆除选中的备件" if book.caliper.mode else "选择一条属性精调    ·    显示基础值"
   elif not urgent and tab==7:msg+="      %.2f km"%s.d
   ui_type(220,645,msg,BODY94,ASH)
  slab(Rect2(786,619,150,40),desk.hide,"返回公路",urgent,true,"",BODY94)
 var focus_rect94=Rect2()
+func draw_hover():
+ if hover_tip=="" or desk_hits.is_empty():return
+ var m=desk_hits[focus82][0].get_center() if focus82>=0 and focus82<desk_hits.size() else ui.get_local_mouse_position()
+ var w=font.get_string_size(hover_tip,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+24
+ var x=clampf(m.x-w/2,12,948-w)
+ var y=m.y+22 if m.y<530 else m.y-49
+ skin.pad(Rect2(x,y,w,34),Color("111017fa"),BRASS,5)
+ ui_type(x+12,y+23,hover_tip,14,IVORY)
+
 func draw_desk():
  focus_rect94=desk_hits[focus82][0] if focus82>=0 and focus82<desk_hits.size() else Rect2()
  desk_hits.clear()
  if profiles.screen>=0:
   hover_tip=""
   profiles.draw()
+  draw_hover()
   if focus82>=0 and focus82<desk_hits.size():skin.edge(desk_hits[focus82][0].grow(2),BRASS)
   return
  if s.is_empty() or s.dead or demo:return
@@ -562,19 +595,14 @@ func draw_desk():
   6:radio.draw()
   7:home.draw()
   8:trip.draw()
-  9:east.view.road_map()
+  9,10,11:book.draw()
+  12:east.view.road_map()
  if not reduced and menu_clock-switched_at<0.19:
   box(ui,0,62,960,537,Color(COAL,0.55*pow(1.0-(menu_clock-switched_at)/0.19,2)))
  nav81()
  footer81()
  if focus82>=0 and focus82<desk_hits.size():skin.edge(desk_hits[focus82][0].grow(2),Color("ffe4a2"))
- if hover_tip!="":
-  var m=desk_hits[focus82][0].get_center() if focus82>=0 and focus82<desk_hits.size() else ui.get_local_mouse_position()
-  var w=font.get_string_size(hover_tip,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+24
-  var x=clampf(m.x-w/2,12,948-w)
-  var y=m.y+22 if m.y<530 else m.y-49
-  skin.pad(Rect2(x,y,w,34),Color("111017fa"),BRASS,5)
-  ui_type(x+12,y+23,hover_tip,14,IVORY)
+ draw_hover()
  var phase=(menu_clock-pressed_at)/0.28
  if phase<1 and not reduced:
   ui.draw_arc(last_press,4+phase*20,0,TAU,32,Color(BRASS,0.75*(1-phase)),1.8,true)
@@ -588,70 +616,10 @@ func toggle_policy94():
  policy_open94=not policy_open94
  focus82=-1
 
-func policy_summary94(p):
- var pickup="首箱之后需升至 3 级并开启机械臂"
- if p.chest==0:pickup="跳过全部宝箱"
- elif s.lv>=3 and s.opts[1]:
-  pickup="只拾取稀有箱" if p.chest==2 or s.opts[0] else "雾距充足时拾取沿途宝箱"
- elif s.lv>=3:pickup="机械臂已关闭，首箱后跳过"
- if p.chest!=0 and (s.lv<3 or not s.opts[1]) and (p.chest==2 or (s.lv>=2 and s.opts[0])):
-  pickup="仅稀有箱，首箱后仍需启用机械臂"
- var repair_rule=["不自动修车","耐久降至 40% 时使用维修包","耐久降至 65% 时使用维修包"][p.repair]
- var buys=[]
- if p.auto_level:buys.append("升级")
- if p.fuel:buys.append("补能")
- if p.shop:buys.append("买弹药")
- var spending="不自动升级、补能或购弹" if buys.is_empty() else "、".join(buys)+"，保留 %d 零件"%p.reserve
- var rules=[
-  ["沿途宝箱",pickup],
-  ["紧急处理","危急时保护停车" if p.protect else "不启用保护停车"],
-  ["维修包",repair_rule+"    库存 %d"%s.journey.kits],
-  ["公路据点","已通关且满足安全条件时进入" if p.gate else "绕过据点"],
-  ["零件开支",spending],
-  ["重复掉落",["不自动分解","只分解新获得的重复普通装备","只分解新获得的重复普通和优良装备"][p.scrap]]]
- box(ui,0,218,960,381,COAL)
- ui_type(36,259,"自动驾驶规则",TITLE94,IVORY,true)
- ui_type(190,258,"生效时仍消耗能源与弹药",NOTE94,ASH)
- for j in rules.size():
-  var y=299+j*46
-  box(ui,36,y-23,884,1,IRON)
-  ui_type(40,y+6,rules[j][0],BODY94,ASH)
-  ui_type(216,y+6,rules[j][1],16,IVORY)
- ui_type(40,580,"自动赠礼已开启" if p.gifts else "不自动赠礼",NOTE94,ASH)
- ui_type(916,580,"车库 → 载具 → 驾驶策略可设置机械臂",NOTE94,ASH,false,1)
- slab(Rect2(724,233,196,35),toggle_policy94,"调整全部策略",false,true,"",BODY94)
-
 func driver81():
  var p=s.policy
- view82.sky(ui,area82(),Rect2(0,62,960,149))
- box(ui,0,195,960,23,Color("3f3038"))
- box(ui,0,195,960,2,Color("df8750"))
- for j in 10:box(ui,j*113-fmod(shift*0.15,113),210,62,3,Color("ad7046"))
- skin.mist(Rect2(0,62,570,156),Color("0d0c15ff"),Color("14121d00"),true)
- skin.mist(Rect2(0,139,960,79),Color("180e1700"),Color("140f1b9c"))
- skin.mist(Rect2(737,62,223,156),Color("24142200"),Color("21141a83"),true)
- var tex=art[car(s.k,stage())]
- var w=min(234.0,(83.0 if s.eq[0] and s.eq[1] else 93.0)*tex.get_width()/tex.get_height())
- var h=w*tex.get_height()/tex.get_width()
- draw_vehicle(ui,Rect2(619-w/2,207-h,w,h),false)
- var active=pilot()
- skin.light(41,89,29,29,JADE if active else BRASS,0.42)
- ui.draw_circle(Vector2(41,89),4,JADE if active else BRASS)
- ui_type(54,94,"自动驾驶中" if active and not paused else ("旅程暂停" if paused else "手动驾驶"),14,JADE if active and not paused else Color("ffdc99"),true)
- ui_type(34,135,"驾驶策略",26,IVORY,true)
- ui_type(36,160,SCENES[area82()]+"    /    %.2f km"%s.d,14,IVORY)
- slab(Rect2(35,173,211,32),cycle_policy.bind("pilot"),["手动决策","仅摸鱼模式自动","两种模式均自动"][p.pilot],false,true,"swap",14,"点击切换自动驾驶的适用模式")
- if not policy_open94:
-  var estimate=profiles.OFFLINE.forecast(self)
-  skin.mist(Rect2(710,62,250,156),Color("140f1900"),Color("140f19ed"),true)
-  ui_type(930,91,"离线续航预估" if profiles.eligible() else "离线条件未满足",14,BRASS,true,1)
-  ui_type(930,119,profiles.OFFLINE.duration(estimate.seconds)+"   /   %.1f km"%estimate.km,16,IVORY,true,1)
-  ui_type(930,146,"约 %d 箱   ·   %s"%[estimate.boxes,estimate.risk],14,IVORY,false,1)
-  ui_type(930,174,"按当前耗能估算"+("，含储备" if p.fuel else "，不含储备"),13,ASH,false,1)
- if not policy_open94:
-  policy_summary94(p)
-  return
- slab(Rect2(765,163,166,36),toggle_policy94,"返回策略摘要")
+ cockpit.driver(p,policy_open94)
+ if not policy_open94:return
  var lines=[
  ["chest","开箱策略",["全部跳过","按机械臂设置","仅稀有箱"][p.chest],"首箱之后需要机械臂，雾距不足时弃箱。","chest"],
  ["repair","自动维修",["关闭","耐久 ≤ 40%","耐久 ≤ 65%"][p.repair],"使用维修包恢复耐久。","repair"],
@@ -662,7 +630,7 @@ func driver81():
  ["fuel","低能补充","","能源低于 20% 时，花 2 零件购买补给。","fuel"],
  ["shop","购买弹药","","弹药不足时用 2 零件换取弩箭与子弹。","ammo"],
  ["gifts","阿遥赠礼","","至少保留 3 份食物，满好感后停止。","gift"],
-  ["scrap","掉落分解",["关闭","仅普通","普通和优良"][p.scrap],"只分解新掉落的重复型号，保留首次发现的型号和更高品质。","scrap"]]
+  ["scrap","掉落分解",["关闭","仅普通","普通和优良"][p.scrap],"只分解更弱的同型号装备，保留更高等级与更好的词条。","scrap"]]
  for col in 2:
   var x=20+col*467
   skin.frame(Rect2(x,229,453,315))
@@ -696,6 +664,7 @@ func driver81():
  hover_tip=""
 
 func clear_visuals():
+ book.film.current=-1
  motion.reset()
  habitat.reset()
  recent_loot={}
@@ -757,7 +726,7 @@ func resume_run():
  garage=s.k
  selected=0 if s.inv[0]>0 else 7
  cx=480.0
- if combat() and not s.has("top_hp"):
+ if combat() and not book.delivery.active() and not s.has("top_hp"):
   var hp=s.enemy
   fight(s.event)
   s.enemy=hp
@@ -767,9 +736,17 @@ func restore_opt():
   music_off=opts.get_value("options","quiet",false)
   mixer98.quiet=opts.get_value("options","score_off",false)
   reduced=opts.get_value("options","soft",false)
+  large_window=bool(opts.get_value("options","large_window",true))
  fx.muted=music_off or mini or testing()
 func settings(key):
- if key==0:music_off=not music_off
+ if key==3:
+  if mini:
+   mode()
+   return
+  large_window=not large_window
+  size_road()
+  if desk.visible:size_terminal()
+ elif key==0:music_off=not music_off
  elif key==2:
   mixer98.quiet=not mixer98.quiet
   say("配乐已关闭，保留音效" if mixer98.quiet else "配乐已开启")
@@ -779,6 +756,7 @@ func settings(key):
   var opts=ConfigFile.new()
   opts.set_value("options","quiet",music_off)
   opts.set_value("options","soft",reduced)
+  opts.set_value("options","large_window",large_window)
   opts.set_value("options","score_off",mixer98.quiet)
   opts.save(profiles.sound_path())
 func preview(k,j):
@@ -866,10 +844,15 @@ func fight(ev):
   s.journey.battles+=1
   if variant(2,2):s.journey.guard=minf(trip.max_guard(),s.journey.guard+6)
  if not demo:
-  s.enemy*=1.0+min(1.6,int(s.d/50.0)*0.12)
+  s.enemy*=1.0+book.area()*0.25
   if ev=="学校" and s.friend>=60 and s.lv<9:s.enemy*=0.80
  s.top_hp=s.enemy
  s.attack=3.15 if ev=="野猪" else 3.0
+ if book.guide_counter():
+  # Leave one clear window between the first bolt and the next reload.
+  s.attack=2.58
+  s.enemy=41.0
+  s.top_hp=s.enemy
  s.fire=1.17
  s.machine=0.98
  s.age=0.0
@@ -911,7 +894,7 @@ func impact_point():
  return p+Vector2(-15 if s.event=="野猪" else 14,-47)
 
 func strike_fx(amount,heavy=false):
- freeze=max(freeze,0.072 if heavy else 0.040)
+ if not reduced:freeze=maxf(freeze,0.052 if heavy else 0.017)
  trauma=max(trauma,amount)
 func floating(pos,num,color):
  drops.append([pos,str(int(round(num))),color,0.0])
@@ -952,7 +935,7 @@ func shoot(i):
 func crash():
  var front=s.event=="野猪"
  var dir=-1 if front else 1
- var damage=(18 if front else 14)*armor()*(1+min(1.1,int(s.d/80.0)*0.10))
+ var damage=(18 if front else 14)*armor()*(1+book.area()*0.14)
  var point=Vector2(cx-dir*(car_width()*0.5-10),350 if front else 319)
  if east.live():
   damage*=1.0+0.22*s.east98.active+(0.22 if east.boss() else 0.0)+(0.28 if s.east98.hard else 0.0)
@@ -1037,7 +1020,10 @@ func combat_tick(dt):
     s.inv[7]+=5
     s.east98.hunt=false
     drops.append([death_at-Vector2(10,52),"猎获  +5 零件",JADE,0.0])
-   s.inv[7]+=3+(2 if east.build(1,0) else 0)+int(randf()<min(1.0,bonus("战利零件")))
+   if book.valid():
+    book.row().kills+=1
+    book.add_signal(1)
+   s.inv[7]+=1+(2 if east.build(1,0) else 0)+int(randf()<min(1.0,bonus("战利零件")))
    if unique_effect(5):s.hp=min(hpmax(),s.hp+8)
    if s.event=="学校":
     s.gun=true
@@ -1047,7 +1033,7 @@ func combat_tick(dt):
     s.core=true
     s.inv[9]+=3
     say("清理学校　·　学会机枪工艺")
-   elif randf()<0.20:say("追兵掉落　·　"+award(randi_range(0,5),-1,false,true))
+   elif s.n>2 and randf()<0.065:say("追兵掉落　·　"+award(randi_range(0,5),-1,false,true))
    else:say("击退追兵　·　回收零件")
   s.event=""
  elif s.attack<=0:crash()
@@ -1069,6 +1055,7 @@ func animate(dt):
  for f in drops:f[3]+=dt
  while drops.size()>0 and drops.front()[3]>0.65:drops.pop_front()
  var target_speed=velocity() if moving() else 0.0
+ if book.delivery.active():target_speed=0.0 if book.delivery.data().hold else book.delivery.data().speed/245.0
  var acceleration=target_speed-speed_fx
  speed_fx=lerpf(speed_fx,target_speed,1.0-exp(-dt*7.0))
  if speed_fx<0.001:speed_fx=0.0
@@ -1092,8 +1079,13 @@ func animate(dt):
  var cruise_x=410.0 if s.event=="战报" else 480.0
  if s.event=="箱" or grab>0:
   cruise_x=minf(cruise_x,600.0-car_width()*0.5)
- cx=lerpf(cx,720.0 if combat() or dying>0 else cruise_x,min(dt*5,1.0))
+ if book.battle.active():cruise_x=book.battle.view.car_x()
+ elif s.event=="回执":cruise_x=347.0
+ elif combat() or dying>0:cruise_x=720.0
+ cx=lerpf(cx,cruise_x,min(dt*5,1.0))
 var last_wall_ms=0
+func reading10():
+ return desk.visible and not demo and (profiles.screen>=0 or book.caliper.active() or book.prep.active() or not pilot())
 func _process(dt):
  var now_ms=Time.get_ticks_msec()
  if last_wall_ms and not testing():
@@ -1110,23 +1102,35 @@ func _process(dt):
    s.date=Time.get_date_string_from_system()
   if not s.is_empty():save_game()
  if not paused and not demo:safety_note=""
+ book.film.pulse()
  if fx.paused!=paused:fx.paused=paused
  mixer98.update(dt)
- if not paused and not s.is_empty() and not s.dead:
+ if book.film.active():
+  chrome.visible=false
+  queue_redraw()
+  return
+ if book.delivery.active() and book.delivery.data().hold:
+  request_chrome()
+  queue_redraw()
+  if desk.visible:ui.queue_redraw()
+  return
+ if not paused and not reading10() and not s.is_empty() and not s.dead:
   trauma=move_toward(trauma,0,dt*36)
   shake=Vector2(sin(menu_clock*181),cos(menu_clock*153))*trauma*(0.0 if reduced else (0.48 if mini else 1.0))
   fx.position=shake
-  if freeze>0:freeze-=dt
-  else:animate(dt)
-  if demo:do_preview(min(dt,0.06))
+  var hold=minf(freeze,dt)
+  freeze-=hold
+  var simulation=dt-hold
+  if simulation>0:animate(simulation)
+  if demo:do_preview(min(simulation,0.06))
   else:
-   var remaining=dt
+   var remaining=simulation
    while remaining>0.000001:
     if pilot():autopilot()
     if paused or s.dead or choice():break
     var step=minf(remaining,0.05 if combat() else 0.15)
     var was=s.event
-    tick(step)
+    tick(step*0.32 if book.guide_slow() else step)
     remaining-=step
     if was!=s.event and not s.dead:save_game()
     if s.dead or choice():break
@@ -1135,7 +1139,7 @@ func _process(dt):
   next_draw=menu_clock+1.0/20
   queue_redraw()
  if desk.visible and menu_clock>=next_terminal:
-  next_terminal=menu_clock+(1.0/30 if not reduced and tab in [0,1,4,5,6,7,8] else 0.083)
+  next_terminal=menu_clock+(1.0/30 if not reduced and tab in [0,1,4,5,6,7,8,9,10,11,12] else 0.083)
   ui.queue_redraw()
 
 func _ready():
@@ -1168,7 +1172,7 @@ func _ready():
  ui.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
  cast_sheet=view82.load_art("series/cast")
  cabin.init(view82)
- for mod in [trip,armor_shop,radio,home,profiles,east,habitat,motion]:mod.init(self)
+ for mod in [cockpit,trip,armor_shop,radio,home,profiles,east,habitat,motion,book]:mod.init(self)
  if not testing():
   if not profiles.trial:old_save=read_data("user://road-v1.json")
   if old_save.get("dead",false):old_save={}
@@ -1190,8 +1194,10 @@ func _ready():
    profiles.login(recovered)
    if recovered:say("已从备份恢复旅程")
  get_window().gui_embed_subwindows=false
- if profiles.trial:get_window().title="雾线以东　/　独立试玩　0.9.9"
- desk.title="雾线以东    /    车载终端    0.9.9"+("　独立试玩" if profiles.trial else "")
+ get_window().content_scale_aspect=Window.CONTENT_SCALE_ASPECT_KEEP
+ if not testing() and not mini and DisplayServer.get_name()!="headless":size_road()
+ if profiles.trial:get_window().title="雾线以东　/　独立试玩　0.10.0"
+ desk.title="雾线以东    /    车载终端    0.10.0"+("　独立试玩" if profiles.trial else "")
  desk.visible=false
  desk.size=Vector2i(960,680)
  desk.content_scale_size=desk.size
@@ -1224,12 +1230,17 @@ var focus82=-1
 func terminal_key(e):
  if not desk.visible:return
  if e is InputEventMouseMotion and e.relative.length_squared()>0.1:
+  ui.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND if desk_hits.any(func(h):return h[0].has_point(e.position)) else Control.CURSOR_ARROW
   focus82=-1
   ui.queue_redraw()
   return
  if not (e is InputEventKey or e is InputEventJoypadButton) or not e.pressed:return
  var code=e.keycode if e is InputEventKey else -1
  if e.is_echo() and code in [KEY_ESCAPE,KEY_ENTER,KEY_SPACE]:return
+ if code==KEY_F11 and not e.is_echo():
+  settings(3)
+  ui.queue_redraw()
+  return
  if code in [KEY_M,KEY_N] and not e.is_echo():
   settings(0 if code==KEY_M else 2)
   ui.queue_redraw()
@@ -1243,11 +1254,14 @@ func terminal_key(e):
    profiles.back()
    ui.queue_redraw()
    return
-  if tab==5 and armor_shop.try_on:armor_shop.cancel_preview94()
+  if book.prep.active():book.prep.back()
+  elif book.caliper.active():book.caliper.back()
+  elif tab==5 and armor_shop.try_on:armor_shop.cancel_preview94()
   elif tab==4 and policy_open94:toggle_policy94()
   elif tab==7 and home.back():
    ui.queue_redraw()
    return
+  elif book.spoils.is_asking():book.spoils.cancel()
   elif compare:compare=false
   elif confirm_uid and confirm_until>Time.get_ticks_msec():confirm_uid=0
   else:desk.hide()
@@ -1255,12 +1269,18 @@ func terminal_key(e):
  elif profiles.screen>=0 and code not in [KEY_TAB,KEY_ENTER,KEY_KP_ENTER,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN] and not e is InputEventJoypadButton:return
  elif code>=KEY_1 and code<=KEY_9:page(code-KEY_1)
  elif code in [KEY_B,KEY_I,KEY_G,KEY_P,KEY_F,KEY_J]:page({KEY_B:0,KEY_I:0,KEY_G:5,KEY_P:6,KEY_F:7,KEY_J:8}[code])
- elif code==KEY_R:east.map()
+ elif code==KEY_R:book.open_map()
+ elif code==KEY_Q:book.open_log()
+ elif code==KEY_C:page(11)
+ elif code==KEY_X:book.open_map(6)
+ elif code==KEY_L:book.open_map(7)
  elif code==KEY_T:east.forge.enter()
  elif code==KEY_U:east.level_up()
  elif code==KEY_SPACE:pause_run()
  elif e.is_action_pressed("ui_accept") and focus82>=0 and focus82<desk_hits.size():
   var fn=desk_hits[focus82][1]
+  if fn!=book.spoils.confirm_sale:book.spoils.cancel()
+  if fn!=book.caliper.commit and fn!=book.caliper.back:book.caliper.cancel()
   fn.call()
   if not fx.muted:skin.tick(false)
  elif code==KEY_TAB:
@@ -1288,7 +1308,11 @@ func terminal_key(e):
 func testing():
  return "--road-test" in OS.get_cmdline_user_args() or "--road-ui" in OS.get_cmdline_user_args()
 func sync_profile95():
- if not desk.visible:profiles.screen=-1
+ if not desk.visible:
+  book.prep.showing=false
+  profiles.screen=-1
+  book.caliper.clear()
+  book.spoils.cancel()
 
 func reset_profile95():
  paused=false
@@ -1330,6 +1354,10 @@ func save_game(leaving=false):
   say("存档写入失败，保留上次进度")
   return false
  return true
+func _exit_tree():
+ book.release()
+ for branch in [east.forge,east.salvage,east.view]:branch.e=null
+
 func _notification(what):
  if what==NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree() and not s.is_empty():save_game(true)
 func start(k):
@@ -1352,6 +1380,7 @@ func start(k):
  var unclaimed=s.get("pending96",[]).duplicate()
  s=fresh(k)
  east.begin()
+ book.begin()
  s.pending96=unclaimed
  s.logs97=previous_logs
  if not previous_logs.is_empty():s.report96=previous_logs[0].duplicate()
@@ -1372,17 +1401,18 @@ func start(k):
  category=0
  bag_page=0
  cx=480.0
- say("路边有个补给箱。靠近后按 E 拿起尾弩。")
+ say("落日荒原　·　等车的人")
  save_game()
 func say(msg):
  toast=msg
  show_time=3.5
 func electric():return s.k==1 and s.lv<=2
-func hpmax():return (25 if east.build(1,1) else 0)+[100,145,85][s.k]+5*(s.lv-1)+[0,4,10,20,23,26][min(5,stage())]
+func hpmax():return (35 if book.won(1) else 0)+(25 if east.build(1,1) else 0)+[100,145,85][s.k]+5*(s.lv-1)+[0,4,10,20,23,26][min(5,stage())]
 func cruise82(turbo,boost,special,m=0):return [1.0,0.95,1.15][s.k]*BOOST[min(5,stage())]*([1.15,1.08,1.10][m] if turbo else 1.0)*(1+boost+(0.12 if special else 0.0))*trip.speed_scale(m if turbo else -1)
-func velocity():return cruise82(s.eq[4],bonus("车速"),unique_effect(4),model(4))
+func speed_debuff():return 0.67 if book.battle.active() and book.battle.state().link>0 else 1.0
+func velocity():return cruise82(s.eq[4],bonus("车速"),unique_effect(4),model(4))*speed_debuff()
 func burn82(eco,efficiency,m=0):return (0.85 if east.build(0,1) else 1.0)*[0.13,0.12,0.10][s.k]*[0.70,0.80,0.90,1.0,0.96,0.91][min(5,stage())]*([0.7,0.85,0.9][m] if eco else 1.0)*1.22*max(0.4,1.0-efficiency)
-func fuel():return burn82(s.eq[3],bonus("节能"),model(3))
+func fuel():return burn82(s.eq[3],bonus("节能"),model(3))*(1.0-0.01*book.rack_bonus(5))
 func protection82(plate,resist,m=0):return maxf(0.25,(0.75 if s.k==1 else 0.95)*([0.65,0.75,0.8][m] if plate else 1.0)*maxf(0.40,1.0-resist))
 func armor():return protection82(s.eq[2],bonus("减伤"),model(2))*(1.0-0.1*east.forge.level(1))
 func force82(extra):return (1.18 if east.build(0,0) else 1.0)*(1+extra)*(1.1 if s.lv>=6 and s.k!=2 else 1.0)*(1+0.06*min(5,stage()))*(1.3 if s.k==0 else 1.0)*(1.4 if s.crew==2 else 1.0)
@@ -1404,9 +1434,9 @@ func prospective82(old,g):
   var later=force82(delta["伤害"])*Loot.POWER[g.kind][m]/Loot.DELAY[g.kind][m]*(1+delta["攻速"])
   rows.append(["武器秒伤",first,later,"%.1f"])
  else:
-  rows.append(["伤害减免",100*(1-armor()),100*(1-protection82(eq[2],delta["减伤"],m if g.kind==2 else model(2))),"%.1f%%"])
- rows.append(["车速",velocity(),cruise82(eq[4],delta["车速"],boost,m if g.kind==4 else model(4)),"%.2f"])
- rows.append(["续航",s.inv[11]/fuel(),s.inv[11]/burn82(eq[3],delta["节能"],m if g.kind==3 else model(3)),"%.1f km"])
+  rows.append(["伤害减免",100*(1-armor()),100*(1-protection82(eq[2],delta["减伤"],m if g.kind==2 else model(2))*(1.0-0.1*east.forge.level(1))),"%.1f%%"])
+ rows.append(["车速",velocity(),cruise82(eq[4],delta["车速"],boost,m if g.kind==4 else model(4))*speed_debuff(),"%.2f"])
+ rows.append(["续航",s.inv[11]/fuel(),s.inv[11]/(burn82(eq[3],delta["节能"],m if g.kind==3 else model(3))*(1.0-0.01*book.rack_bonus(5))),"%.1f km"])
  return rows
 func car(k,j):
  if j>=6:return 42+k*4+j-6
@@ -1425,7 +1455,7 @@ func banner(msg):
  bag_notice=msg
  notice_end=Time.get_ticks_msec()+3100
 func choice():
- return not demo and not s.is_empty() and s.event in CHOICES
+ return not demo and not s.is_empty() and (s.event in CHOICES or s.event=="回执")
 func dual():
  return s.lv>=DUAL[s.k]
 func reserve(i):
@@ -1450,17 +1480,16 @@ func service():
  s.event=""
  var joined=east.camp.recruit(1)
  s.east98.intel=true
- s.inv[11]=min(12,s.inv[11]+3.5)
+ s.inv[11]=min(12,s.inv[11]+(3.5 if joined else 1.2))
  s.journey.kits+=1
- s.journey.reserve=minf(9.0,s.journey.reserve+(2 if variant(3,2) else 1))
+ s.journey.reserve=minf(9.0,s.journey.reserve+(1 if variant(3,2) else 0.4))
  s.journey.driver=minf(100.0,s.journey.driver+15)
  s.journey.guard=trip.max_guard()
  if s.inv[10]<1:s.inv[10]+=1
  s.hp=min(hpmax(),s.hp+10*(1+bonus("维修")))
- s.inv[7]+=5
- s.inv[8]+=1
- s.inv[6]+=18
- s.inv[12]+=24
+ s.inv[7]+=2
+ s.inv[8]+=int(joined)
+ book.resupply(s,16 if joined else 9,24 if joined else 18)
  var gift=s.inv[0]==0 and not s.get("rescue_bow",false)
  if gift:
   selected=0
@@ -1470,10 +1499,11 @@ func service():
   if not s.eq[1]:equip(0)
  s.core=true
  fx.sound("loot")
- say("小林接手菜园　·　按 F 管理家园" if joined else "补给完成　·　弩箭 +24　子弹 +18"+("　·　赠送首把尾弩" if gift else ""))
+ if joined:book.story(6,"小林","车上有空地吗？有口水，我就能把这几棵苗救活。")
+ say("小林接手菜园　·　按 F 管理家园" if joined else "补给完成　·　能源 +1.2"+("　·　赠送首把尾弩" if gift else ""))
  save_game()
 func slot_info(k,lv):
- if lv==3:return ["机械臂 + 双武器","机械臂 + 护板槽","机械臂 + 涡轮槽"][k]
+ if lv==3:return ["双武器","独立护板槽","独立涡轮槽"][k]
  if k==1 and lv==5:return "快速拾取 + 双武器"
  if lv==DUAL[k]:return "双武器"
  if lv==6:return "强化武器架"
@@ -1511,6 +1541,10 @@ func resolve(ev,what):
    trade(2)
    say("补能完成")
   "enter":
+   if book.SITE[book.area()]<0:
+    if book.blocked(1)=="":book.depart(1)
+    else:book.open_map(1)
+    return
    var gate=east.gate()
    if east.blocked(gate,false)!="":
     east.map()
@@ -1519,10 +1553,14 @@ func resolve(ev,what):
   "loot":east.manual_take()
   "leave":depart()
  save_game()
-func event_button(x,y,w,label,what,accent=false,enabled=true):
- road_btn(x,y,w,40,label,resolve.bind(s.event,what),"",accent,enabled,14)
 func encounter_panel():
  var ev=s.event
+ if ev=="回执":
+  book.battle.view.report()
+  return
+ if ev=="箱" and s.n==1 and book.data().guide:
+  book.view.first_box()
+  return
  if ev=="改装":
   east.view.plans()
   return
@@ -1534,50 +1572,7 @@ func encounter_panel():
  if ev=="岔路":
   east.view.fork_view()
   return
- var idx=["阿遥","军火商","入口","站","箱"].find(ev)
- if idx<0:return
- var title=["车友 · 阿遥","流动军火商",east.PLACES[east.gate()],"服务站 · 小林","稀有军箱" if s.gold else "路边补给箱"][idx]
- var cost=trip.pick_seconds()
- var c=[JADE,BRASS,FIRE,JADE,Color("d6a0ff") if s.gold else BRASS][idx]
- motion.card(idx,c)
- label82(914,119,["公路车友","交易","危险区域","补给点","停车拾取"][idx]+"   /   %.2f km"%s.d,13,c)
- label82(914,156,title,23,IVORY)
- var lines=[]
- match ev:
-  "阿遥":
-   var greeting="又见面了，今天路上还好吗？" if s.friend>=60 else ("给你留了药，能换点吃的吗？" if s.friend>=20 else "前面雾重，带些药再走吧。")
-   lines=[greeting,"好感 %d / 100    ·    食物 %d"%[s.friend,s.inv[9]],"食物换药 1:1   ·   "+("密友" if s.friend>=60 else "好感 +20")]
-  "军火商":lines=["持有零件 × %d"%s.inv[7],"机枪双向射击，附 36 发子弹","补弹可得 36 发子弹、18 支弩箭"]
-  "入口":
-   var id=east.gate()
-   lines=["%d 波  ·  限时 %d 秒  ·  雾逼近"%[id+2,east.LIMIT[id]],"守卫  /  "+east.BOSS[id],"零件 +%d  核心 +%d  装备 ×1"%[east.REWARD[id],id+2]]
-  "站":lines=["补能 · 维修 +10 · 维修包 +1","零件 +5    ·    核心 +1","弩箭 +24    ·    子弹 +18"]
-  "箱":
-   var safe=maxi(0,floori(s.gap*60/fog_speed()-cost))
-   lines=["立即入包    ·    实停 %d 秒"%cost,"雾距预计减少 %.2f km"%(cost*fog_speed()/60) if safe>=s.left else "安全等待约 %d 秒"%safe,"剩余 %d:%02d  后继续出发"%[ceili(s.left)/60,ceili(s.left)%60]]
- if ev=="站" and not east.camp.state().open[1]:lines[0]="接小林上车，恢复菜园"
- if ev=="阿遥" and not east.camp.state().open[0]:lines[0]="给她口粮，邀请她来做弩箭。"
- if ev=="箱" and s.n>1 and east.forge.parts():lines[0]="拾荒风铃  ·  额外零件 +%d"%east.forge.parts()
- if ev=="箱" and s.n==1:lines=["尾弩 ×1   弩箭 ×24","零件 ×4   核心 ×1","装上后自动攻击身后追兵"]
- for j in 3:label82(914,189+j*27,lines[j],15,IVORY if j==0 else ASH,0,false)
- if ev=="箱":meter(741,278,416,s.left/300.0,c)
- else:
-  dash.icon("pause",749,280,15,c)
-  label82(766,285,"等候选择期间，里程和黑雾暂停",14,ASH,0,false)
- match ev:
-  "站":
-   event_button(739,306,125,"领取补给  E","supply",true)
-   event_button(872,306,158,"领取并开启自动","auto")
-  "军火商":
-   event_button(739,306,93,"机枪 · 3","buy",true,s.inv[7]>=3)
-   event_button(838,306,93,"弹药 · 2","ammo",false,s.inv[7]>=2)
-   event_button(937,306,93,"补能 · 2","fuel",false,s.inv[7]>=2 and s.inv[11]<12)
-  "阿遥":
-   event_button(739,306,139,"赠送食物  E" if s.inv[9]>0 else "食物不足","gift",true,s.inv[9]>0)
-   event_button(886,306,144,"打听路况 +5","scout")
-  "入口":event_button(739,306,291,"免费进入　"+east.PLACES[east.gate()]+"  E" if east.blocked(east.gate(),false)=="" else "先整备再进入","enter",true)
-  "箱":event_button(739,306,291,"装上尾弩并拾取   E" if s.n==1 else "拾取宝箱   E","loot",true)
- event_button(1040,306,120,"继续赶路","leave")
+ book.stops.paint(ev)
 
 func station_option():
  s.auto_stop=not s.get("auto_stop",false)
@@ -1608,24 +1603,20 @@ func take():
  s.journey.wait=float(cost)
  if variant(3,1):s.inv[11]=minf(12,s.inv[11]+0.12)
  if variant(5,1):s.inv[7]+=2
- if s.gold or s.boxes%2==0:give_patch(randi_range(0,5))
- var item=0 if s.n==1 else randi_range(0,5)
- s.boxes+=1
- var result=award(item,1 if s.n==1 else -1,s.gold,true)
- if s.n==1:current_uid=s.serial
- if s.n==1:
+ var starter=s.n==1
+ if not starter and (s.gold or s.boxes%4==0):give_patch(randi_range(0,5))
+ var item=0 if starter else randi_range(0,5)
+ var result=""
+ if starter or s.gold or randf()<0.21:
+  result=award(item,1 if starter else -1,s.gold,true)
+ if starter:
+  current_uid=s.serial
   selected=0
   category=0
   bag_page=0
- s.inv[6]+=24
- s.inv[12]+=24
- s.inv[7]+=(10 if s.gold else 4)+east.forge.parts()
- s.inv[8]+=2 if s.gold else 1
- s.inv[9]+=1
- if s.gold or s.n==1 or randf()<0.55:s.inv[10]+=1
- s.core=true
- if s.gold:s.plan=true
- say("入包 · "+result+" 及补给　停车 %d 秒"%cost+("　点车装备" if s.n==1 else ""))
+ var rewards=book.boxed(s,starter,s.gold)
+ if result=="":result="零件 +%d　·　补充弹药"%rewards[0]
+ say("拾取　"+result+("　·　核心 +1" if rewards[1] else ""))
  save_game()
 func arrive():
  var tag=Route.advance(s)
@@ -1640,16 +1631,19 @@ func arrive():
     east.approach()
     return
    if s.lv>=2 and s.opts[0] and not s.gold:s.event=""
-   elif s.lv>=3 and s.opts[1]:take()
+   elif book.auto_arm():take()
   "雾犬","野猪":fight(s.event)
   "站":
    if s.get("auto_stop",false):service()
  east.approach()
  if choice() or s.event=="箱":pitch97=1.5 if not reduced else 0.0
-func moving():return s.journey.wait<=0 and s.journey.refuel<=0 and not choice() and s.inv[11]>0 and s.event not in ["箱","学校"]
-func combat():return s.event in ["学校","野猪","雾犬"]
+func moving():return s.event!="急送" and not book.battle.arena() and s.journey.wait<=0 and s.journey.refuel<=0 and not choice() and s.inv[11]>0 and s.event not in ["箱","学校"]
+func combat():return s.event in ["学校","野猪","雾犬","追猎","守关","急送"]
 func tick(dt):
- if s.dead or choice():return
+ if s.dead or choice() or paused:return
+ if book.delivery.active():
+  book.delivery.tick(dt)
+  return
  if s.has("east98"):east.tick(dt)
  dying=maxf(0.0,dying-dt)
  advance(dt)
@@ -1660,6 +1654,7 @@ func tick(dt):
  if unique_effect(3) and int((s.d+dist)/5.0)>int(s.d/5.0):s.inv[11]=min(12,s.inv[11]+0.3)
  if s.has("east98"):east.salvage.advance(dist)
  s.d+=dist
+ book.tick(dist)
  s.today+=dist
  s.inv[11]=max(0,s.inv[11]-dist*fuel())
  s.gap=clampf(s.gap+dist-dt*fog_speed()/60,0.0,30.0)
@@ -1670,12 +1665,14 @@ func tick(dt):
     arrive()
     if combat():trip.plan_threat()
    elif s.n>=2 and (not s.has("east98") or (not east.first_east() and s.east98.branch==0)) and s.d>=s.journey.next_threat and dying<=0:
-    fight("雾犬" if randf()<0.61 else "野猪")
+    if randf()<0.09 and book.area()<=1 and book.data().risk==0:fight("野猪")
+    else:book.battle.begin(0)
     trip.plan_threat()
  else:
-  if combat():combat_tick(dt)
+  if book.battle.active():book.battle.tick(dt)
+  elif combat():combat_tick(dt)
   else:s.left-=dt
-  if (s.left<=0.00001 and not choice()) or (s.event=="箱" and s.opts[2] and s.lv>=4 and s.gap<0.8):
+  if (s.left<=0.00001 and not choice() and not book.battle.active()) or (s.event=="箱" and s.opts[2] and s.lv>=4 and s.gap<0.8):
    if east.live():east.abort()
    s.event=""
  if s.hp<=0 or s.journey.driver<=0:
@@ -1685,8 +1682,9 @@ func tick(dt):
   else:
    s.cause="黑雾侵蚀" if s.gap<=0 else ("求援耗尽耐久" if s.inv[11]<=0 else "车辆损毁")
    if s.journey.driver<=0:
-    s.cause="驾驶员失去生命" if s.gap>0 else "黑雾侵蚀"
+    s.cause="驾驶员昏迷" if s.gap>0 else "黑雾侵蚀"
    s.dead=true
+   book.wreck()
    post_run=true
    desk.hide()
    save_game()
@@ -1697,19 +1695,66 @@ func mode(restoring=false):
   else:trip.report_ready=true
   save_game()
  fx.muted=mini or music_off or testing()
+ Engine.max_fps=60 if mini else 120
+ get_window().always_on_top=mini
+ desk.always_on_top=mini
+ get_window().borderless=mini
+ size_road()
+ if desk.visible and not testing():desk.grab_focus()
+
+# OS work areas may start at a negative coordinate on a secondary monitor.
+# Keep an exact 8:3 road and 24:17 panel so input remains in design units.
+static func road_extent(screen:Vector2i,small:bool,large:bool):
+ var width=880 if small else 1200
+ if not small and large:width=clampi(roundi(screen.x*5.0/6.0),1200,2400)
+ var room=screen if small else screen-Vector2i(34,78)
+ var unit=maxi(1,mini(roundi(float(width)/8.0),mini(room.x/8,room.y/3)))
+ return Vector2i(unit*8,unit*3)
+
+static func terminal_extent(screen:Vector2i,large:bool):
+ var steps=clampi(roundi(screen.y/20.8),40,80) if large else 40
+ var unit=maxi(1,mini(steps,mini((screen.x-34)/24,(screen.y-70)/17)))
+ return Vector2i(unit*24,unit*17)
+
+func size_road():
+ var w=get_window()
+ if w.is_embedded():return
+ var area=DisplayServer.screen_get_usable_rect(w.current_screen)
+ if area.size.x<256 or area.size.y<200:area=Rect2i(0,0,1300,800)
+ if w.mode!=Window.MODE_WINDOWED:w.mode=Window.MODE_WINDOWED
+ var wanted=road_extent(area.size,mini,large_window and not testing())
+ if testing():wanted=Vector2i(880,330) if mini else Vector2i(1200,450)
+ var external="--position" in OS.get_cmdline_args() or not area.intersects(Rect2i(w.position,w.size))
+ w.size=wanted
+ var offset=area.size-wanted
+ if testing():w.position=Vector2i(-4500,-3100)
+ elif not external:w.position=area.position+Vector2i(offset.x/2,offset.y if mini else offset.y/2)
+
+func size_terminal():
  var w=get_window()
  var area=DisplayServer.screen_get_usable_rect(w.current_screen)
- var width=min(area.size.x,880 if mini else 1200)
- Engine.max_fps=60 if mini else 120
- w.always_on_top=mini
- desk.always_on_top=mini
- w.borderless=mini
- w.size=Vector2i(width,int(width*0.375))
- w.position=area.position+Vector2i((area.size.x-width)/2,area.size.y-w.size.y if mini else (area.size.y-w.size.y)/2)
- if testing():w.position=Vector2i(-4500,-3100)
- elif desk.visible:desk.grab_focus()
+ var wanted=terminal_extent(area.size,large_window)
+ if testing() or area.size.x<256 or area.size.y<200:wanted=Vector2i(960,680)
+ desk.size=wanted
+ if testing() or not area.intersects(Rect2i(w.position,w.size)):
+  desk.position=Vector2i(-4500,-3100)
+ else:desk.position=area.position+(area.size-wanted)/2
+
 func _input(e):
+ if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F11:
+  settings(3)
+  queue_redraw()
+  return
+ if book.film.active():
+  if e is InputEventKey and e.pressed and not e.echo:
+   if e.keycode in [KEY_M,KEY_N]:settings(0 if e.keycode==KEY_M else 2)
+   else:book.film.key(e.keycode)
+  elif e is InputEventMouseButton:click(e,road_hits)
+  if not e is InputEventMouseMotion:return
  if e is InputEventMouseMotion:
+  var mouse=e.position
+  var over=chrome_hits.any(func(h):return h[0].has_point(mouse)) or road_hits.any(func(h):return h[0].has_point(mouse))
+  Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if over else Input.CURSOR_ARROW)
   chrome_dirty=true
   queue_redraw()
  if e is InputEventKey and e.pressed and not e.echo:
@@ -1725,13 +1770,17 @@ func _input(e):
     mode()
     return
    if post_run:
-    if e.keycode==KEY_ENTER and s.rescues==0:tow()
-    elif e.keycode==KEY_ESCAPE:post_run=false
+    if e.keycode in [KEY_ENTER,KEY_KP_ENTER]:tow()
+    elif e.keycode==KEY_ESCAPE:reset_until=0
    elif e.keycode in [KEY_LEFT,KEY_RIGHT]:
     start_index=posmod((max(start_index,0)-1) if e.keycode==KEY_LEFT else start_index+1,3)
    elif e.keycode==KEY_ENTER and start_index>=0:start(start_index)
    queue_redraw()
    return
+  if not demo and book.delivery.active():
+   book.delivery.key(e.keycode)
+   return
+  if not demo and book.stops.key_down(e.keycode):return
   if not demo and s.event=="改装":
    if e.keycode in [KEY_1,KEY_2]:
     east.fit(e.keycode-KEY_1)
@@ -1739,14 +1788,35 @@ func _input(e):
    if e.keycode==KEY_ESCAPE:
     east.cancel_fit()
     return
+  if not demo and book.battle.active():
+   if e.keycode in [KEY_1,KEY_2,KEY_3]:
+    book.rack.use(e.keycode-KEY_1)
+    return
+   if e.keycode==KEY_D:
+    book.battle.burst()
+    return
+   if e.keycode==KEY_TAB:
+    book.battle.next_target()
+    return
+   if e.keycode==KEY_ESCAPE:
+    book.battle.retreat()
+    return
   if e.keycode==KEY_SPACE:pause_run()
   if not demo and e.keycode in [KEY_B,KEY_I]:go90(0)
   if not demo and e.keycode in [KEY_P,KEY_J,KEY_G,KEY_F]:go90({KEY_P:6,KEY_J:8,KEY_G:5,KEY_F:7}[e.keycode])
-  if not demo and e.keycode==KEY_R:east.map()
+  if not demo and e.keycode==KEY_R:book.open_map()
+  if not demo and e.keycode==KEY_X:book.open_map(6)
+  if not demo and e.keycode==KEY_L:book.open_map(7)
+  if not demo and e.keycode==KEY_Q:book.open_log()
+  if not demo and e.keycode==KEY_C:go90(11)
   if not demo and e.keycode==KEY_U:east.level_up()
   if not demo and e.keycode==KEY_T:east.forge.enter()
+  if not demo and e.keycode==KEY_V:book.spoils.quick()
+  if not demo and e.keycode==KEY_Z:book.decoy.trigger()
   if not demo and e.keycode==KEY_E:
    if s.event=="箱":east.manual_take()
+   elif s.event=="回执":book.battle.view.move_on()
+   elif book.battle.active():book.battle.parry()
    elif combat():east.counter()
    elif s.event=="战报":
     if s.east98.report.get("finale",false):east.close_finale()
@@ -1766,13 +1836,21 @@ func _input(e):
    if e.keycode==KEY_E:change_demo_enemy()
    if e.keycode==KEY_Q:change_demo_load()
    if e.keycode==KEY_R:cycle_land()
- if e is InputEventMouseButton and not s.is_empty() and not s.dead and (e.position.y<49 or e.position.y>=413):
+ if e is InputEventMouseButton and not s.is_empty() and not s.dead and not book.delivery.active() and (e.position.y<49 or e.position.y>=413):
   click(e,chrome_hits)
  else:click(e,road_hits)
 func click(e,list):
  if e is InputEventMouseButton and e.pressed:
   queue_redraw()
   chrome_dirty=true
+  if list==desk_hits and (e.button_index!=1 or not book.spoils.SALE.has_point(e.position) or profiles.screen>=0 or tab!=0 or compare):book.spoils.cancel()
+  if list==desk_hits and book.caliper.active():
+   if not book.caliper.COMMIT.has_point(e.position) or e.button_index!=1:
+    if not book.caliper.PREVIEW.has_point(e.position):book.caliper.cancel()
+   if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+    book.caliper.browse(book.caliper.offset+(-1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1))
+    ui.queue_redraw()
+    return
   if list==desk_hits and profiles.screen<0 and tab==0 and not compare and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
    stack_change(bag_page+(-1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1))
    ui.queue_redraw()
@@ -1780,6 +1858,7 @@ func click(e,list):
   for h in list:
    if h[0].has_point(e.position):
     if e.button_index==1:
+     cockpit.press(h[0],list==desk_hits)
      if list!=desk_hits and not fx.muted:skin.tick(false)
      if list==desk_hits:
       if not fx.muted:skin.tick(e.position.y<62)
@@ -1807,9 +1886,7 @@ func stamp83(node,tex,x,y,w,h):
  node.draw_texture_rect(tex,Rect2(Vector2(x+w*0.5,y+h*0.5)-sz*0.5,sz),false)
 func button(node,x,y,w,label,fn,active=false,enabled=true,h=34):
  var r=Rect2(x,y,w,h)
- node.draw_rect(r,Color("62492c") if active else Color("273040"))
- node.draw_rect(r,GOLD if active else Color("404957"),false)
- txt(node,x+10,y+h/2+6,label,15,(GOLD if active else PALE) if enabled else Color("69717b"))
+ cockpit.action(node,r,label,active,enabled,"",15,hot(r) if node==ui else r.has_point(get_local_mouse_position()))
  if enabled:
   var list=road_hits if node==self else desk_hits
   list.append([r,fn])
@@ -1819,21 +1896,18 @@ func open_desk():
  if trip.report_ready and not desk.visible:
   trip.report_ready=false
   page(8)
- if selected<0 or s.inv[selected]<=0:bag_filter(category)
+ if tab==0 and (selected<0 or s.inv[selected]<=0):bag_filter(category)
  if selected<6 and selected>=0 and gear_idx.get(current_uid,{}).get("kind",-1)!=selected:pick_item(first_of(selected))
  present95()
 func present95():
  if not desk.visible:
   desk.always_on_top=mini
   focus82=-1
+  size_terminal()
+  desk.visible=true
   if testing():
-   desk.position=Vector2i(-4500,-3100)
-   desk.visible=true
    ui.grab_focus()
    return
-  var screen=DisplayServer.screen_get_usable_rect(get_window().current_screen).size
-  var scale_ui=clampf(minf((screen.x-34)/960.0,(screen.y-70)/680.0),0.55,1)
-  desk.popup_centered(Vector2i(960*scale_ui,680*scale_ui))
  desk.grab_focus()
  ui.grab_focus()
 func tile(node,r,col,cut=9):
@@ -1868,10 +1942,11 @@ func render_chrome():
  in_chrome=true
  dash.ui=chrome
  hud()
+ cockpit.chrome_hint()
  dash.ui=self
  in_chrome=false
 func request_chrome():
- var running=not s.is_empty() and not s.dead
+ var running=not book.film.active() and not s.is_empty() and not s.dead and not book.delivery.active()
  chrome.visible=running
  if not running:
   chrome_hits.clear()
@@ -1880,6 +1955,8 @@ func request_chrome():
  var key=[roundi(s.d*100),roundi(s.gap*100),int(s.hp*10),int(s.inv[11]*100),s.event,ceili(s.left),s.inv[6],s.inv[12],s.hint_left,s.lv,s.k,safety_note,toast if show_time>0 else "",paused,(0 if demo else radio.unread()),ceili(s.journey.wait),ceili(s.journey.refuel),int(s.journey.guard),trip.warning(),music_off,mini,demo,demo_load,demo_kind,demo_region,pilot(),s.eq[0],s.eq[1]]
  if mini and not demo:
   key.append([mini_quiet94(),ceili(s.journey.boost),radio.pending(),ceili(s.radio90.at-s.clock) if radio.pending() else 0])
+ if book.battle.active():key.append([int(book.battle.state().item_cd*10),book.battle.state().parry,book.battle.state().kills,book.data().stock.duplicate(),book.data().charge,book.battle.siege.ready()])
+ if not demo:key.append([book.journal.ready_count(),profiles.ready_count(),east.camp.count(),menu_clock-cockpit.down_at<0.115])
  if chrome_dirty or chrome_key!=key:
   chrome_key=key
   chrome_dirty=false
@@ -1891,57 +1968,26 @@ func label82(x,y,words,size=16,c=IVORY,align=0.0,bold=true):
  target.draw_string(face,origin,str(words),HORIZONTAL_ALIGNMENT_LEFT,-1,size,c)
 func road_btn(x,y,w,h,label,fn,mark="",accent=false,enabled=true,size=15):
  var r=Rect2(x,y,w,h)
- var over=enabled and r.has_point(get_local_mouse_position()) and not testing()
- var tint=COAL if accent else (IVORY if over else ASH)
- if not enabled:tint=SLATE
- var fill=(Color("ffda87") if over else BRASS) if accent else (Color("47312c") if over else Color("221e27"))
- dash.pad(r,fill if enabled else Color("2c2830"),(Color("ffe7ac") if accent else (BRASS if over else IRON)) if enabled else IRON,6)
- if accent and enabled:dash.mist(r.grow(-2),Color("ffde944b"),Color("ce6b333e"))
- var a=r.get_center()
- if mark!="":
-  var tw=strong.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
-  dash.icon(mark,a.x-4-tw*0.5,a.y,17,tint)
- label82(a.x+(11 if mark!="" else 0),a.y+size*0.36,label,size,tint,0.5)
+ var over=enabled and r.has_point(cockpit.cursor())
+ cockpit.action(chrome if in_chrome else self,r,label,accent,enabled,mark,size,over)
  if enabled:
   var handlers=chrome_hits if in_chrome else road_hits
   handlers.push_front([r,fn])
 func paint_start():
- east.view.intro()
+ cockpit.intro()
 var start_index=0
 var recent_loot={}
 var recent_time=0.0
 func loot_fx():
- if recent_loot.is_empty() or menu_clock>recent_time+2.35 or choice() or combat() or s.event=="箱":return
- var a=menu_clock-recent_time
- var c=Color(Loot.COLORS[recent_loot.grade])
- var y=73 if reduced else round(73+22*pow(maxf(0,1-a*6),3)-15*maxf(0,a-2.08)*3.7)
- var r=Rect2(449,y,302,67)
- dash.light(600,y+32,415,152,c,0.27)
- dash.pad(r,Color("14121bf5"),c,8)
- dash.mist(r.grow(-2),Color(c,0.17),Color(c,0),true)
- dash.light(484,y+34,65,68,c,0.32)
- item_art82(recent_loot.kind,458,y+6,54)
- label82(524,y+27,Loot.GRADES[recent_loot.grade]+"   ·   "+Loot.name_of(recent_loot),17,c)
- label82(524,y+51,"已入包     查看装备",14,IVORY,0,false)
- dash.icon("right",726,y+34,18,c)
- if not reduced:
-  for j in 10:
-   var pos=r.get_center()+Vector2(147+14*a,34+8*a)*Vector2.RIGHT.rotated(TAU*j/10.0)
-   dash.star(pos.x,pos.y,max(0,6-a*5),c)
- road_hits.push_front([r,inspect_drop])
+ book.spoils.road_drop()
 func inspect_drop():
- trip.report_ready=false
- if not gear_idx.has(recent_loot.get("id",-1)):return
- page(0)
- category=1
- pick_item(recent_loot.id)
- bag_page=max(0,int(ordered_gear().find(gear_idx[current_uid])/30.0))
- recent_loot={}
- open_desk()
-func item_art82(id,x,y,size):
- stamp83(self,icons[id+6*recent_loot.grade],x,y,size,size)
+ book.spoils.review(recent_loot.get("id",-1))
 
 func draw_scene():
+ if book.battle.arena() or (not demo and s.event=="回执"):
+  book.battle.view.ground()
+  if s.event!="回执":fog_layer()
+  return
  if east.live() or (not demo and s.event=="战报"):
   var id=int(s.east98.report.id) if s.event=="战报" else s.east98.active
   east.view.backdrop(self,id+1,Rect2(0,45,1200,371),0.74)
@@ -1952,7 +1998,10 @@ func draw_scene():
   var branch=-1
   if not demo and s.has("east98") and s.event=="入口" and east.gate()>0:branch=east.gate()+1
   elif not demo and s.has("east98") and s.east98.branch>0 and s.event not in ["站","入口","阿遥","军火商"]:branch=7 if s.east98.route=="追踪兽群" else 6
-  view82.road(self,area82(),shift,t,reduced,dash,east.view.scene[branch] if branch>0 else null)
+  var scenic=east.view.scene[branch] if branch>0 else null
+  if not demo and s.event=="入口" and book.SITE[book.area()]<0:
+   scenic=book.battle.view.pics[book.battle.view.scenery(1,book.area())]
+  view82.road(self,area82(),shift,t,reduced,dash,scenic)
   motion.verge(area82(),shift)
   motion.highway(area82(),shift)
  fog_layer()
@@ -2006,6 +2055,7 @@ func draw_vehicle(node,r,live):
  var center=r.get_center().x
  var idx=s.k*10+st
  var arm_phase=sin(PI*grab/0.6) if live and s.event!="箱" else 0.0
+ if live and book.auto_arm() and east.salvage.flying>t:arm_phase=sin(PI*clampf((east.salvage.flying-t)/0.51,0.0,1.0))
  var points=wheel_points()
  var factor=r.size.x/car_width()
  if live:motion.under(r,idx)
@@ -2013,8 +2063,8 @@ func draw_vehicle(node,r,live):
  if live:
   for wheel in points:
    var contact=Vector2(round(center+wheel[0]*factor),bottom)
-   shadow(node,contact,wheel[1]*0.80,3.0)
-   shadow(node,contact-Vector2(0,1),wheel[1]*0.54,2.0)
+   shadow(node,contact,wheel[1]*factor*0.80,3.0*factor)
+   shadow(node,contact-Vector2(0,1),wheel[1]*factor*0.54,2.0*factor)
  if live:tracks97(node,points,center,bottom,factor)
  if live and st>=6 and speed_fx>0.15 and not reduced:
   var tint=[Color("ff681d"),Color("ffcb74"),Color("49d9ff")][s.k]
@@ -2050,7 +2100,7 @@ func draw_vehicle(node,r,live):
   home.paint(node,r,live)
  for i in 6:rig.variants[i]=model(i)
  rig.pitch97=tilt
- var mounts=rig.paint(node,r,s.k,st,s.eq,s.lv>=3,aim+shake if live and aim!=Vector2.ZERO else Vector2.ZERO,recoil if live else Vector2.ZERO,arm_phase,t)
+ var mounts=rig.paint(node,r,s.k,st,s.eq,s.lv>=3 if demo else book.arm(),aim+shake if live and aim!=Vector2.ZERO else Vector2.ZERO,recoil if live else Vector2.ZERO,arm_phase,t,live and book.battle.active())
  if live:
   motion.lamps(r,idx)
   sockets=[mounts[0]-shake,mounts[1]-shake]
@@ -2097,6 +2147,12 @@ func draw_monster():
 
 func _draw():
  road_hits.clear()
+ if book.film.active():
+  book.film.draw()
+  return
+ if book.delivery.active():
+  book.delivery.view.draw()
+  return
  if s.is_empty() or s.dead:
   if not s.is_empty() and s.dead and post_run:show_end()
   else:paint_start()
@@ -2108,16 +2164,20 @@ func _draw():
  draw_set_transform(Vector2.ZERO)
  var r=vehicle_rect()
  motion.character()
+ book.decoy.roadside()
  motion.approaching_case(r)
- aim=impact_point() if combat() else Vector2.ZERO
+ if book.battle.active():
+  book.battle.view.behind()
+  aim=book.battle.view.center(book.battle.focus())
+ else:aim=impact_point() if combat() else Vector2.ZERO
  draw_vehicle(self,Rect2(r.position+shake,r.size),true)
- motion.old_wave()
- draw_monster()
- motion.discharge()
+ if book.battle.active() or book.battle.ghosts.size() or not book.battle.siege.bullets.is_empty():book.battle.view.actors()
+ if not book.battle.active():
+  motion.old_wave()
+  draw_monster()
+  motion.discharge()
  east.salvage.trail()
- if not demo and s.event not in ["战报","改装","岔路"]:road_hits.append([r.grow(16),open_desk])
- if not demo and profiles.ready_count()>0 and not combat() and s.event=="":
-  road_btn(982,61,200,36,"领取离线补给  F2",profiles.open,"",true)
+ if not demo and s.event not in ["战报","改装","岔路","回执"]:road_hits.append([r.grow(16),go90.bind(0)])
  if s.event=="箱" or (grab>0 and not choice()):
   var opening=s.event!="箱"
   var rare=opened_rare if opening else s.gold
@@ -2137,7 +2197,7 @@ func _draw():
   if a>=0.98:sz=0
   if sz>=1:stamp83(self,boxes[(2 if rare else 0)+int(opening)],c-sz*0.5-a*59,top,sz,sz*ratio)
   if not opening:road_hits.append([Rect2(c-43,291,86,103),east.manual_take])
- if not east.live() and s.event!="战报":motion.verge(area82(),shift,true)
+ if not east.live() and not book.battle.arena() and s.event not in ["战报","回执"]:motion.verge(area82(),shift,true)
  motion.damage_text()
  if swap>0 and not reduced:
   for j in 16:
@@ -2145,11 +2205,16 @@ func _draw():
    var p=r.get_center()+Vector2.RIGHT.rotated(j*PI/8)*(80+u*120)
    box(self,p.x,p.y,6,3,Color(1,0.76,0.32,1-u))
  if not demo:
-  if combat():east.view.battle()
-  else:east.view.objective()
+  if book.battle.active():book.battle.view.paint_ui()
+  elif combat():
+   if book.guide_counter():book.view.first_parry()
+   else:east.view.battle()
+  else:book.view.objective()
   if choice() or s.event=="箱":encounter_panel()
   loot_fx()
+  book.decoy.result_tag()
 func pause_run():
+ if book.delivery.active() and book.delivery.data().hold:return
  if paused and safety_note!="" and pilot() and s.policy.protect:
   if (s.hp<=hpmax()*0.22 and (s.journey.kits==0 or not s.policy.repair)) or (s.inv[11]<=0 and s.event=="" and s.journey.refuel<=0) or (s.gap<0.5 and s.event=="学校"):
    say("先处理险情，或在自动驾驶中关闭危急停车")
@@ -2206,41 +2271,20 @@ func hud():
   meter(954,431,216,s.hp/hpmax(),HP)
   return
  if not mini:
-  profiles.head(chrome,profiles.clean(s.get("driver95",[])),25,4,43)
-  chrome_hits.append([Rect2(1,0,45,48),profiles.open])
-  label82(47,30,"Lv.%d"%s.lv,17,PAINT[s.k])
-  var distance="%.2f"%s.d if s.d<10000 else "%.1f"%s.d
-  var fs=21 if distance.length()<=7 else 16
-  label82(106,31,distance,fs,IVORY)
-  label82(113+strong.get_string_size(distance,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x,30,"km",14,ASH)
-  for j in 2:
-   var x=257+j*162
-   var v=s.inv[11]/12.0 if j else float(s.hp)/hpmax()
-   var color=FIRE if v<=0.24 else (BRASS if j else JADE)
-   dash.icon(("bolt" if electric() else "fuel") if j else "heart",x,24,19,color)
-   var words=("电量   %d%%"%round(v*100) if electric() else "油量   %.1f L"%s.inv[11]) if j else "耐久   %d / %d"%[ceil(s.hp),hpmax()]
-   label82(x+18,23,words,14,IVORY)
-   dash.pad(Rect2(x+18,31,112,5),IRON,Color.TRANSPARENT,2)
-   box(chrome,x+18,31,112*clampf(v,0,1),5,color)
-   for n in range(1,8):box(chrome,x+18+14*n,31,1,5,COAL)
-  var fc=FIRE if s.gap<=1 else ASH
-  label82(554,30,"雾距  %.2f km"%s.gap,15,fc)
-  var stock=east.camp.count()
-  road_btn(690,7,73,34,"家园 %d"%stock if stock else "家园",go90.bind(7),"",false,true,14)
-  road_btn(770,7,80,34,"频道",go90.bind(6),"radio")
-  if stock>0:dash.gem(758,11,4,JADE)
-  if radio.unread()>0:dash.gem(845,11,4,BRASS)
-  if s.journey.guard>0:box(chrome,275,37,112*minf(1,s.journey.guard/trip.max_guard()),2,Color("88d9ff"))
-  road_btn(858,7,83,34,"继续" if paused else "暂停",pause_run,"start" if paused else "pause",paused)
-  road_btn(949,7,91,34,"开声音" if music_off else "静音",settings.bind(0))
-  road_btn(1049,7,136,34,"摸鱼模式",mode,"wheel",mini)
+  cockpit.header()
+ if book.battle.active():
+  book.battle.view.bottom()
+  return
  var status=""
  var mark="wheel"
  var col=ASH
  if choice() or s.event=="箱":
-  status=("拾取需停 %d 秒    ·    黑雾仍在靠近"%trip.pick_seconds() if trip.pick_seconds()>0 else "即时拾取    ·    黑雾仍在靠近") if s.event=="箱" else "已停车    ·    等待你的选择"
+  status=("拾取需停 %d 秒    ·    黑雾仍在靠近"%trip.pick_seconds() if trip.pick_seconds()>0 else "即时拾取    ·    黑雾仍在靠近") if s.event=="箱" else "停车中"
   mark="chest" if s.event=="箱" else "map"
   col=BRASS
+  if s.event=="回执":
+   status="关口已通车" if book.data().receipt.first else ("战利品已入库" if book.data().receipt.won else "整备后可重试")
+   col=JADE if book.data().receipt.won else FIRE
   if s.event=="战报":
    status=east.PLACES[int(s.east98.report.id)]+"    ·    据点已清理"
    col=JADE
@@ -2288,8 +2332,9 @@ func hud():
   road_btn(885,417,292,29,"求援补能　耐久 −10",trade.bind(3),"fuel",true)
  else:
   var words=("自动驾驶    ·    " if pilot() else "")+(east.PLACES[s.east98.active] if east.live() else SCENES[area82()])+"    /    雾速 %.2f"%fog_speed()
-  if s.event=="战报":words="补给已入库    ·    黑雾暂停"
-  elif s.event=="入口":words=east.PLACES[east.gate()]+"    /    雾速 %.2f"%fog_speed()
+  if s.event=="回执":words="里程和黑雾暂停"
+  elif s.event=="战报":words="补给已入库    ·    黑雾暂停"
+  elif s.event=="入口":words=book.name_at(1)+"    /    雾速 %.2f"%fog_speed()
   elif east.live():words=("自动驾驶    ·    " if pilot() else "")+"雾速 %.2f km/min"%fog_speed()
   elif s.hint_left>0 or variant(5,2):words="前方    ·    "+str(s.route.queue[0])+"  →  "+str(s.route.queue[1])
   if mini and not (s.hint_left>0 or variant(5,2)):
@@ -2346,7 +2391,7 @@ func craft():
  board="........."
  save_game()
 func upgrade():
- if s.lv>=10 or s.inv[7]<COST[s.lv-1] or s.inv[8]<1:return
+ if not east.ready_upgrade():return
  east.previous_level=s.lv
  east.reveal_until=menu_clock+3.1
  var old=hpmax()
@@ -2354,8 +2399,8 @@ func upgrade():
  if branch>=0 and s.has("east98") and s.east98.tunes[branch]==-1:
   s.east98.tunes[branch]=[0,1,1][s.k]
  s.inv[7]-=COST[s.lv-1]
+ s.inv[8]-=book.CORE_COST[s.lv-1]
  s.lv+=1
- s.inv[8]-=1
  s.hp+=hpmax()-old
  armor_shop.ensure()
  swap=0.6
@@ -2374,6 +2419,8 @@ func choose(i):
  compare=false
  confirm_uid=0
 func page(i):
+ book.caliper.clear()
+ book.spoils.cancel()
  profiles.screen=-1
  armor_shop.try_on=false
  policy_open94=false
@@ -2382,8 +2429,9 @@ func page(i):
  if tab!=i:switched_at=menu_clock
  compare=false
  tab=i
+ book.page(i)
  if i==8:trip.panel=0
- if i==9:east.select(east.target())
+ if i==12:east.select(east.gate())
  if i==3:focus_car=stage() if garage==s.k else 0
  if i==2:
   active_slot=-1
@@ -2409,9 +2457,13 @@ func classify(i):
  if i<6:return 1
  return 2 if i in [6,12,7,8] else 3
 func bag_filter(i):
+ cell_signature=[]
  choose(-1)
  category=i
  bag_page=0
+ if i in [0,1] and not s.gear.is_empty():
+  pick_item(ordered_gear()[0].id)
+  return
  for j in [0,1,2,3,4,5,7,8,12,6,9,10,11]:
   if (i==0 or classify(j)==i) and s.inv[j]>0:
    selected=j
@@ -2448,11 +2500,12 @@ func orbit(cx,cy,c,scale=1.0):
 func seal(x,y,w,label,c):
  skin.pad(Rect2(x,y,w,23),Color(c,0.12),Color(c,0.34),5)
  ui_type(x+w/2,y+16,label,13,c,true,0.5)
-func exhibit(i,x,y,c,sz,grade=0):
+func exhibit(i,x,y,c,sz,grade=0,gear={}):
  orbit(x,y,c,sz/134.0)
  var bob=0 if reduced else 1.8*sin(menu_clock*2.4)
  shadow(ui,Vector2(x,y+sz*0.48),sz*0.35,5)
- item_art(i,x-sz/2,y-sz/2+bob,sz,sz,grade)
+ if gear.is_empty():item_art(i,x-sz/2,y-sz/2+bob,sz,sz,grade)
+ else:book.spoils.icon(ui,gear,x-sz/2,y-sz/2+bob,sz)
 func detail81(g,x,other,readonly=false):
  var c=Color(Loot.COLORS[g.grade])
  var m=x+173
@@ -2471,7 +2524,11 @@ func detail81(g,x,other,readonly=false):
  seal(x+16,91,52,pal,c)
  numeral(x+81,108,"LV.%02d"%g.level,15,ASH)
  ui_type(x+329,108,("当前装配" if mounted else ("候选装备" if compare else group_name(g.kind))),14,JADE if mounted else ASH,true,1)
- exhibit(g.kind,m,172,c,116,g.grade)
+ exhibit(g.kind,m,172,c,116,g.grade,g)
+ if not readonly and g.grade>=2 and not g.mods.is_empty():
+  var available=book.caliper.available()
+  var lock_note="交战中暂时无法精调" if combat() else "清理旧小学后可精调稀有及以上装备"
+  slab(Rect2(x+241,205,88,37),book.caliper.open.bind(id),"精调",false,available and not combat(),"bench",14,"提升已有属性，或从备件移植一个副词条" if available and not combat() else lock_note)
  ui_type(m,265,Loot.name_of(g),22,c,true,0.5)
  ui_type(m,289,Loot.trait_text(g),14,ASH,false,0.5)
  box(ui,x+20,302,306,1,IRON)
@@ -2585,7 +2642,8 @@ func slot81(r,i,g,n):
   skin.light(x+40,y+37,80,64,c,0.18)
  var side=54 if gear else 55
  if hot(r) and not reduced:side+=2
- item_art(i,x+40-side/2.0,y+(29 if gear else 34)-side/2.0,side,side,g.grade if gear else 0)
+ if gear:book.spoils.icon(ui,g,x+40-side/2.0,y+29-side/2.0,side)
+ else:item_art(i,x+40-side/2.0,y+34-side/2.0,side,side)
  if gear:
   if Loot.model(g)>0:
    skin.pad(Rect2(x+3,y+28,18,16),COAL,Color(c,0.5),3)
@@ -2606,6 +2664,9 @@ func slot81(r,i,g,n):
   numeral(x+72,y+65,count,15,IVORY,1)
   bind_hit(r,choose.bind(i),item_name(i)+"   × "+stack_qty(i,reserve(i)) if not chosen else "")
 func draw_bag():
+ if book.caliper.active():
+  book.caliper.draw()
+  return
  if selected in range(6) and gear_idx.get(current_uid,{}).get("kind",-1)!=selected:pick_item(first_of(selected))
  var g=gear_idx.get(current_uid,{}) if selected in range(6) else {}
  var other=compare_gear(g) if not g.is_empty() else {}
@@ -2623,6 +2684,18 @@ func draw_bag():
  if signature!=cell_signature:
   cell_signature=signature
   visible_cells=make_cells82()
+  var found=false
+  for ix in visible_cells.size():
+   var cell=visible_cells[ix]
+   if cell[0]==selected and (selected>=6 or cell[1].id==current_uid):
+    bag_page=ix/30
+    found=true
+    break
+  if not found:
+   if visible_cells.is_empty():choose(-1)
+   else:stack_change(0)
+   g=gear_idx.get(current_uid,{}) if selected in range(6) else {}
+   other=compare_gear(g) if not g.is_empty() else {}
  var cells=visible_cells
  var pages=max(1,ceili(cells.size()/30.0))
  bag_page=clampi(bag_page,0,pages-1)
@@ -2635,16 +2708,14 @@ func make_cells82():
  for i in [12,6,7,8,9,10,11]:
   if category!=0 and classify(i)!=category:continue
   var n=reserve(i)
-  while n>0:
-   cells.append([i,{},min(n,99)])
-   n-=99
+  if n>0:cells.append([i,{},n])
  return cells
 func draw_grid82(cells,pages,g,other):
  skin.frame(Rect2(18,76,562,510))
  skin.pad(Rect2(28,82,55,54),COAL,Color("836244"),7)
  stamp83(ui,icons[50],31,85,49,48)
  ui_type(90,106,"随车背包",19,IVORY,true)
- numeral(91,126,"%d  /  %d"%[cells.size(),pages*30],14,ASH)
+ ui_type(91,126,"%d 项"%cells.size(),14,ASH)
  skin.pad(Rect2(223,89,338,39),COAL,IRON,8)
  for j in 4:
   var r=Rect2(226+j*83,92,83,33)
@@ -2668,7 +2739,7 @@ func draw_grid82(cells,pages,g,other):
   skin.icon("right" if j else "left",x,563,19,BRASS if enabled else IRON)
   if enabled:bind_hit(r,stack_change.bind(next))
  ui_type(296,569,"%d / %d"%[bag_page+1,pages],14,ASH,true,0.5)
- ui_type(559,568,"材料 99 件一组",13,SLATE,false,1)
+ book.spoils.tidy()
  if g.is_empty():supply81(selected,596)
  else:detail81(g,596,other)
 
@@ -2808,8 +2879,7 @@ func gear_tile(x,y,i):
   box(ui,x,y,192,74,Color("25232be8"))
   box(ui,x if x<480 else x+189,y+7,3,60,BRASS if active else ASH)
  if s.inv[i]:
-  var grade=worn(i).grade if mount else gear_idx[first_of(i)].grade
-  item_art(i,x+10,y+10,54,54,grade)
+  book.spoils.icon(ui,worn(i) if mount else gear_idx[first_of(i)],x+10,y+10,54)
  else:skin.icon(["target","ammo","shield","fuel","speed","gift"][i],x+37,y+37,28,IRON)
  ui_type(x+78,y+28,(Loot.GRADES[worn(i).grade]+"   +%d"%worn(i).plus) if mount else PART[i],13,tint)
  var label=(Loot.RELICS[i] if unique_effect(i) else Loot.base_name(worn(i))) if mount else (("可替换" if replacing(i)>=0 else "可装配") if s.inv[i] else "空置")
@@ -2854,12 +2924,15 @@ func draw_stats():
  for j in 2:
   var r=Rect2(32+j*126,392,116,37)
   var on=stat_mode==j
-  ui_type(r.get_center().x,416,["整车参数","驾驶策略"][j],16,BRASS if on else (IVORY if hot(r) else ASH),true,0.5)
+  ui_type(r.get_center().x,416,["整车参数","随车配置"][j],16,BRASS if on else (IVORY if hot(r) else ASH),true,0.5)
   if on:box(ui,r.position.x+5,427,106,2,BRASS)
   bind_hit(r,stat_panel.bind(j))
  if stat_mode==1:
   ui_type(41,470,"自动化",15,ASH,true)
-  for j in 3:slab(Rect2(128+j*200,445,187,37),switch_opt.bind(j),TECH[j+1]+"  Lv.%d"%(j+2),s.opts[j] and s.lv>=j+2,s.lv>=j+2,"check" if s.opts[j] and s.lv>=j+2 else "",14)
+  for j in 3:
+   var has=book.arm() if j==1 else s.lv>=j+2
+   var opt=("回收臂" if has else "击败拦路者") if j==1 else TECH[j+1]+"  Lv.%d"%(j+2)
+   slab(Rect2(128+j*200,445,187,37),switch_opt.bind(j),opt,s.opts[j] and has,has,"check" if s.opts[j] and has else "",14)
   slab(Rect2(728,445,192,37),station_option,"自动补给" if s.get("auto_stop",false) else "服务站停车",s.get("auto_stop",false),true,"fuel",14)
   ui_type(41,523,"乘员",15,ASH,true)
   for j in 2:
@@ -2873,13 +2946,14 @@ func draw_stats():
    ui_type(pos+59,531,["消耗零件修车","攻击提高 40%"][j] if can else "Lv.7 解锁",13,ASH)
    if on:skin.icon("check",pos+164,505,16,JADE)
    if can:bind_hit(r,set_crew.bind(j+1))
+  slab(Rect2(528,498,187,37),book.toggle_assist,"自动反制" if book.won(2) else "应急制动",book.data().assist,not combat(),"shield",14,"公路上自动反制和齐射，关口仍由你掌控" if book.won(2) else "自动驾驶遭遇精英或耐久低时，尝试挡住首击")
   slab(Rect2(728,498,192,37),restart,"再次确认清空本局" if reset_until>Time.get_ticks_msec() else "重新选车",false,true,"swap",14)
-  ui_type(41,568,"金色表示已启用。前往旅程 → 驾驶，设置交易、补给和避险。",14,ASH)
+  slab(Rect2(724,546,196,37),go90.bind(4),"驾驶与避险",false,true,"speed",14)
   return
  var lines=[
  ["车体耐久","%d / %d"%[ceil(s.hp),hpmax()]],["伤害减免","%.1f%%"%((1-armor())*100)],["雾距","%.2f km"%s.gap],["今日里程","%.1f km"%s.today],
  ["巡航速度","%.2f km/min"%velocity()],["电耗" if electric() else "油耗","%.2f%%/km"%(fuel()/12*100) if electric() else "%.3f L/km"%fuel()],["预计续航","%.1f km"%(s.inv[11]/fuel())],["阿遥好感","%d / 100"%s.friend],
- ["尾弩伤害","%.1f"% (10*power()) if s.eq[0] else "未装配"],["机枪伤害","%.1f"%(7*power()) if s.eq[1] else "未装配"],["弩箭","%d 支"%s.inv[12]],["机枪子弹","%d 发"%s.inv[6]]]
+ ["尾弩伤害","%.1f"%dmg(0) if s.eq[0] else "未装配"],["机枪伤害","%.1f"%dmg(1) if s.eq[1] else "未装配"],["弩箭","%d 支"%s.inv[12]],["机枪子弹","%d 发"%s.inv[6]]]
  for j in 3:
   var x=43+j*306
   if j:box(ui,x-24,450,1,116,IRON)
@@ -3090,6 +3164,12 @@ func verify_visual97():
 
 func test_game():
  verify_profile95()
+ if "--verify10" in OS.get_cmdline_user_args():
+  preload("res://check10.gd").new().run(self)
+  return
+ if "--gallery10" in OS.get_cmdline_user_args():
+  await preload("res://gallery10.gd").new().render(self)
+  return
  if "--verify99" in OS.get_cmdline_user_args():
   preload("res://check99.gd").new().run(self)
   return
@@ -3220,11 +3300,11 @@ func test_game():
   tick(0.1)
   assert(s.dead)
   tow()
-  assert(not s.dead and s.rescues==1 and s.lv==DUAL[k]-1 and not s.eq[1])
+  assert(not s.dead and s.rescues==1 and s.lv==DUAL[k] and s.eq[1])
   s.hp=0
   tick(0.1)
   tow()
-  assert(s.dead)
+  assert(not s.dead and s.rescues==2 and s.lv==DUAL[k])
   print("GEAR RESCUE OK ",k)
  start(0)
  s.policy.scrap=2
@@ -3612,12 +3692,14 @@ func probe82():
  s.dead=true
  post_run=true
  await capture(tag+"end")
- await tap82(671,342)
+ await tap82(971,342)
  assert(not s.dead and s.rescues==1)
  s.dead=true
  post_run=true
  await capture(tag+"last")
- await tap82(300,344)
+ await tap82(706,344)
+ assert(post_run)
+ await tap82(706,344)
  assert(not post_run)
  await tap82(411,242)
  assert(start_index==2)
@@ -3758,7 +3840,7 @@ func verify90():
   assert(Storage.write(temp,orig))
   s=read_data(temp)
   resume_run()
-  assert(s.version==5 and s.d==55 and s.journey.kits>0)
+  assert(s.version==6 and s.d==55 and s.journey.kits>0)
   assert(Storage.write(temp,s))
   s=read_data(temp)
   resume_run()

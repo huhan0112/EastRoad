@@ -8,7 +8,8 @@ const RESIDENT=[3,4,5]
 const CHARGE=["撕咬","冲撞","落雷"]
 const ADVICE=["撕咬命中会回血，亮起时按 E 打断","重甲挡下部分伤害，反制可破甲 5 秒","落雷会延缓射击，反制可将电流弹回"]
 const LEVEL=[1,3,5]
-const MILES=[0.48,2.4,5.0]
+const MILES=[2.32,2.8,3.6]
+const REGION=[0,1,3]
 const ENERGY=[0.4,0.8,1.2]
 const LIMIT=[44,62,80]
 const REWARD=[6,10,15]
@@ -92,24 +93,24 @@ func boss():
  return live() and data().wave==waves()-1
 
 func first_east():
- return g.s.get("route",{}).get("east",false) and g.s.n<=4
+ return g.s.get("route",{}).get("east",false) and g.s.n<=3
 
 func unlocked(i):
- return data().clears[i]>0 or (g.s.lv>=LEVEL[i] and (i==0 or data().clears[i-1]>0) and ((i==0 and data().intel) or g.s.d>=MILES[i]))
+ if not g.book.valid():return false
+ if g.book.area()!=REGION[i]:return false
+ return data().clears[i]>0 or (g.s.lv>=LEVEL[i] and (g.book.row().km+0.001>=MILES[i] or (g.s.event=="入口" and gate()==i)))
 
 func required(i):
- if i>0 and data().clears[i-1]==0:return "先通过"+PLACES[i-1]
+ if g.book.area()!=REGION[i]:return "前往"+g.book.REGIONS[REGION[i]]
  if g.s.lv<LEVEL[i]:return "载具升到 Lv.%d"%LEVEL[i]
- return "行至 %.2f km"%MILES[i]
+ return "本区行至 %.2f km"%MILES[i]
 
 func fee(i,elite):
  if g.s.event=="入口" and i==gate() and not elite:return 0.0
  return ENERGY[i]*(2 if elite else 1)
 
 func gate():
- var next=target()
- if unlocked(next):return next
- return maxi(0,next-1)
+ return maxi(0,REGION.find(g.book.area()))
 
 func armed():
  var s=g.s
@@ -117,7 +118,7 @@ func armed():
 
 func ready_upgrade():
  var s=g.s
- return s.lv<10 and s.inv[7]>=g.COST[s.lv-1] and s.inv[8]>0
+ return s.lv<10 and s.lv<g.book.limit() and s.inv[7]>=g.COST[s.lv-1] and s.inv[8]>=g.book.CORE_COST[s.lv-1]
 
 func manual_take():
  if g.s.event!="箱":return
@@ -229,11 +230,15 @@ func boss_hit(damage):
    g.drops.append([Vector2(g.cx,228),"电磁干扰",g.JADE,0.0])
 
 func counter():
+ if g.book.battle.active():
+  g.book.battle.parry()
+  return
  if g.demo or g.paused or g.s.dead or not g.combat():return
  var s=g.s
  var d=data()
  if d.cool>0 or s.enemy<=0:return
  var perfect=s.attack<=1.05 and s.attack>0
+ var precise=perfect and s.attack<=0.38
  var damage=(18+2*s.lv+(35 if build(2,0) else 0)) if perfect else (5+s.lv)
  var point=g.impact_point()
  if perfect:
@@ -242,11 +247,18 @@ func counter():
   s.attack=3.9
   g.wind_sound=false
   d.counters+=1
+  if g.book.valid():g.book.row().perfect+=1
   g.mixer98.cue("shield")
   if boss():
    if d.active==1:d.break_until=s.clock+5.0
    elif d.active==2:damage+=26
   s.journey.guard=minf(g.trip.max_guard(),s.journey.guard+5)
+ if precise and g.book.valid():
+  damage=roundi(damage*1.38)
+  s.fire=minf(s.fire,0.19)
+  s.machine=minf(s.machine,0.11)
+  g.book.battle.siege.battery(1)
+  if g.book.won(3):s.inv[11]=minf(12,s.inv[11]+0.04)
  d.cool=2.8 if perfect else 3.9
  g.motion.cooldown=d.cool
  s.enemy-=damage
@@ -261,6 +273,7 @@ func counter():
  var hit="反制"
  if boss() and d.active==1:hit="破甲"
  elif boss() and d.active==2:hit="反射"
+ if precise:hit="精准 · "+hit
  g.drops.append([point,hit+"  −%d"%damage if perfect else "脉冲  −%d"%damage,pulse_color,0.0])
  g.chrome_dirty=true
 
@@ -277,23 +290,24 @@ func win_wave():
  dead_boss=i
  var first=d.clears[i]==0
  var elite=d.hard
+ g.book.complete_post(i,first,elite)
  var seconds=s.clock-d.started
  d.clears[i]+=1
  if elite:d.stars[i]+=1
  elif d.best[i]==0 or seconds<d.best[i]:d.best[i]=seconds
  s.wins+=1
  var parts=REWARD[i]*(2 if elite else 1)+mini(4,d.counters)
- var cores=2+i+int(elite)
+ var cores=1+i+int(elite)
  s.inv[7]+=parts
  s.inv[8]+=cores
  s.inv[9]+=2
  s.core=true
  s.gun=true
  var kind=1 if i==0 and first else randi_range(0,5)
- var grade=maxi(3 if elite else 2,g.Loot.roll(true,s.d))
+ var grade=maxi(3 if elite else 2,g.book.rarity(s,true))
  var item=g.award(kind,grade,true,true)
  var obtained=s.serial
- if kind==1:s.inv[6]+=36
+ if kind==1:g.book.resupply(s,0,36)
  var recruited=camp.recruit(RESIDENT[i])
  d.report={"id":i,"uid":obtained,"finale":first and i==2,"first":first,"parts":parts,"cores":cores,"kills":waves(),"item":item,"time":seconds,
   "saved":recruited,"parry":d.counters,"elite":elite,"bullets":36 if kind==1 else 0}
@@ -389,13 +403,8 @@ func toggle():
 
 func map():
  if g.demo or g.s.dead:return
- g.go90(9)
- if data().clears[2]>0:
-  for i in 3:
-   if data().stars[i]==0:
-    select(i)
-    hard=true
-    break
+ g.go90(12)
+ select(gate())
 
 func turn(i):
  g.start_index=posmod(i,3)
@@ -405,6 +414,9 @@ func begin_trip():
  g.start(maxi(0,g.start_index))
 
 func level_up():
+ if not ready_upgrade() and g.s.lv<10:
+  if g.s.lv>=g.book.limit():g.say("击败"+g.book.BOSS[g.book.frontier()]+"后开放下一段底盘")
+  else:g.say("下次改装　零件 %d / %d　核心 %d / %d"%[g.s.inv[7],g.COST[g.s.lv-1],g.s.inv[8],g.book.CORE_COST[g.s.lv-1]])
  offer()
 
 const AT=[2,4,7]

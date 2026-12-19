@@ -11,51 +11,103 @@ static func duration(seconds):
  return "%d 时 %02d 分"%[int(minutes/60),minutes%60]
 
 static func accepts(s,first,gold):
- if not first and (s.lv<3 or not s.opts[1]):return false
+ var arm=s.lv>=3
+ if s.has("trail"):arm=s.trail.arm or s.trail.zones[0].wins>0
+ if not first and (not arm or not s.opts[1]):return false
  return s.policy.chest!=0 and (gold or (s.policy.chest!=2 and (s.lv<2 or not s.opts[0])))
 
-# Conservative range at current consumption. No future pickups, purchases or regeneration.
+# A local projection with the same 1 s cadence as settlement. No mutation of
+# the save, route RNG or pending loot. Workshop output is not assumed. A
+# self-sustaining setup shows a lower bound after 24 real hours. Only the
+# gauge is bounded. The offline run still settles the entire absence.
+const HORIZON=24.0*3600*RATE
 static func forecast(g):
  var s=g.s
  var j=s.journey
- var reserve=j.reserve if s.policy.fuel and j.reserve>=0.1 else 0.0
- var km=(s.inv[11]+reserve)/g.fuel()
- var speed=maxf(0.01,g.velocity())
- var gap=s.gap
- var smallest=gap
- var left=km
- var distance=s.d
- var to_box=INTERVAL-s.get("progress96",0.0)
+ var protect=bool(s.policy.protect)
+ var reserve=float(j.reserve if s.policy.fuel and j.reserve>=0.1 else 0.0)
+ var amount=float(s.inv[11])
+ var cost=maxf(0.001,g.fuel())
+ var fog=g.fog_speed()/60.0
+ var gap=float(s.gap)
+ var hp=float(j.driver)
+ var care=bool(j.auto_care)
+ var food=float(j.food)
+ var stock=int(s.inv[9])
+ var clock=float(s.clock)
+ var rations=s.lv>=8
+ var filters=s.home90.get("mobile_filter",false)
+ var turbo=g.model(4) if s.eq[4] else -1
+ var speed=g.velocity()/maxf(0.01,g.trip.speed_scale(turbo))/60.0
+ var boost=float(j.boost)
+ var regen=g.unique_effect(3)
+ var collector=g.variant(3,1)
+ var path=float(s.d)
+ var wait=maxf(0,j.wait)
+ var refuel=maxf(0,j.refuel)
+ if refuel>0:reserve=float(j.reserve)
+ var progress=clampf(s.get("progress96",0.0),0,INTERVAL)
  var index=int(s.get("passes96",0))
  var first=s.n==0
- var count=0
- var delay=reserve*3
- var discount=0.05 if s.k==2 and s.lv>=6 else 0.0
- gap-=delay*g.fog_speed()/60.0
- smallest=minf(smallest,gap)
- while left>0.00001:
-  var step=minf(left,minf(to_box,maxf(0.00001,10.0-fposmod(distance,10.0))))
-  var fog=Route.speed(distance)-discount
-  gap=minf(30,gap+step*(1.0-fog/speed))
-  distance+=step
-  left-=step
-  to_box-=step
-  smallest=minf(smallest,gap)
-  if to_box<0.00001:
-   to_box=INTERVAL
+ var boxes=0
+ var elapsed=0.0
+ var low=gap
+ var warning=""
+ var critical=s.hp<=g.hpmax()*0.22
+ var allow_reserve=bool(s.policy.fuel)
+ while elapsed<HORIZON:
+  if allow_reserve and amount<2.4 and reserve>=0.1 and refuel<=0 and wait<=0:refuel=minf(3.0,reserve)*3.0
+  if amount<=0 and refuel<=0:break
+  if (protect and (hp<20 or critical)) or hp<=0:
+   warning="黑雾逼近" if gap<=0 else ("需进食或治疗" if hp<20 else "危急停车")
+   break
+  if care and food<30 and stock>0:
+   food+=30
+   stock-=1
+  var dt=minf(1.0,HORIZON-elapsed)
+  if refuel>0:dt=minf(dt,refuel)
+  if wait>0:dt=minf(dt,wait)
+  var step=0.0
+  if refuel<=0 and wait<=0:
+   var v=speed*(0.95 if turbo!=2 and food<20 else 1.0)*(1.18 if turbo==1 and boost>0 else 1.0)
+   dt=minf(dt,amount/cost/v)
+   step=v*dt
+  if rations and int((clock+dt)/180.0)>int(clock/180.0):stock+=1
+  clock+=dt
+  elapsed+=dt
+  wait-=dt
+  boost-=dt
+  food=maxf(0.0,food-step*0.35)
+  if food<=0:hp-=dt*0.20
+  if refuel>0:
+   var supply=minf(dt/3.0,minf(reserve,12-amount))
+   amount+=supply
+   reserve-=supply
+   refuel-=dt
+   if reserve<0.001 or amount>=11.999:refuel=0
+  if regen and int((path+step)/5.0)>int(path/5.0):amount=minf(12,amount+0.3)
+  path+=step
+  amount=maxf(0,amount-step*cost)
+  if amount<0.00000001:amount=0
+  gap=clampf(gap+step-fog*dt,0,30)
+  low=minf(low,gap)
+  if gap<=0:hp-=1.4*dt
+  progress+=step
+  if progress+0.00000001>=INTERVAL:
+   progress=maxf(0.0,progress-INTERVAL)
    index=(index+1)%4
    var gold=index==0 and not first
-   var wait_time=g.trip.pick_seconds(gold)
-   if accepts(s,first,gold) and gap>=1+fog*wait_time/60:
-    count+=1
+   var delay=g.trip.pick_seconds(gold)
+   if accepts(s,first,gold) and gap>=1.0+fog*delay:
+    boxes+=1
     first=false
-    gap-=fog*wait_time/60
-    delay+=wait_time
-    smallest=minf(smallest,gap)
- var risk="雾距不足" if smallest<1 else ("断能保护停车" if s.policy.protect else "断能后黑雾仍追赶")
- if s.policy.protect and (j.driver<20 or s.hp<=g.hpmax()*0.22):
-  return {"km":0.0,"seconds":0.0,"boxes":0,"risk":"危急停车"}
- return {"km":km,"seconds":(km*60.0/speed+delay)/RATE,"boxes":count,"risk":risk}
+    wait=float(delay)
+    if collector:amount=minf(12,amount+0.12)
+ var floor_only=elapsed>=HORIZON and amount>0
+ if warning=="":
+  warning="雾距不足" if low<1 else ("预计超过一天" if floor_only else ("断能保护停车" if protect else "断能后黑雾仍追赶"))
+ if filters and warning=="需进食或治疗":warning+="    ·    未计净水器产出"
+ return {"km":path-s.d,"seconds":elapsed/RATE,"boxes":boxes,"risk":warning,"floor":floor_only}
 
 static func collect(g):
  var s=g.s
@@ -124,7 +176,7 @@ static func run(g,real_seconds):
   remaining-=dt
   if j.driver<=0 or s.hp<=0:
    s.dead=true
-   s.cause="黑雾侵蚀" if s.gap<=0 else "驾驶员失去生命"
+   s.cause="黑雾侵蚀" if s.gap<=0 else "驾驶员昏迷"
    g.post_run=true
    reason=s.cause
    break

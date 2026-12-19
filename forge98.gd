@@ -54,7 +54,7 @@ func perform(i,expected):
  var n=level(i)
  var d=e.data()
  if d.clears[i]==0 or (n==1 and d.stars[i]==0):
-  g.page(9)
+  g.page(12)
   e.select(i)
   e.hard=n==1
   g.ui.queue_redraw()

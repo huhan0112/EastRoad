@@ -26,13 +26,13 @@ var dice=RandomNumberGenerator.new()
 var return_to_game=false
 
 func sound_path():
- return "user://trial98-sound.ini" if trial else "user://sound.ini"
+ return "user://trial10-sound.ini" if trial else "user://sound.ini"
 
 func init(game):
  g=game
  if trial:
-  for i in 3:FILES[i]="user://trial98-profile-%d.json"%(i+1)
-  INDEX="user://trial98-profile.cfg"
+  for i in 3:FILES[i]="user://trial10-profile-%d.json"%(i+1)
+  INDEX="user://trial10-profile.cfg"
   g.SAVE=FILES[slot]
  dice.randomize()
  for family in ["hair","head","mood","coat","legs"]:
@@ -45,7 +45,7 @@ func init(game):
  g.SAVE=FILES[slot]
 
 func checkpoint():
- return ("user://trial98-checkpoint-%d.json" if trial else "user://road-checkpoint-%d.json")%(slot+1)
+ return ("user://trial10-checkpoint-%d.json" if trial else "user://road-checkpoint-%d.json")%(slot+1)
 
 func clean(value):
  var result=BASIS.duplicate()
@@ -72,7 +72,7 @@ func settle(d,now):
   OFFLINE.run(g,now-since)
 
 func eligible():
- return not g.s.is_empty() and not g.s.dead and not g.paused and g.pilot() and g.moving() and g.s.gap>0 and g.safety_note==""
+ return not g.s.is_empty() and not g.s.dead and not g.paused and g.pilot() and not g.combat() and g.moving() and g.s.gap>0 and g.safety_note==""
 
 func stamp(leaving):
  var d=g.s
@@ -115,22 +115,17 @@ func payout(d):
   var gold=tag==1
   var starter=tag==2
   var kind=0 if starter else randi_range(0,5)
-  var item=g.roll_item96(d,kind,1 if starter else -1,gold,true)
-  if not starter and g.duplicate_drop(item,d):
-   d.inv[7]+=g.Loot.yield_parts(item)
-  else:
-   d.gear.append(item)
-   d.inv[kind]+=1
-  d.boxes+=1
-  d.inv[6]+=24
-  d.inv[12]+=24
-  var bell=int(d.get("east98",{}).get("rigs",[0,0,0])[0])
-  d.inv[7]+=(10 if gold else 4)+[0,1,3][bell]
-  d.inv[8]+=2 if gold else 1
-  d.inv[9]+=1
-  if gold or starter or randf()<0.55:d.inv[10]+=1
-  d.core=true
-  if gold:d.plan=true
+  if starter or gold or randf()<0.21:
+   var item=g.roll_item96(d,kind,1 if starter else -1,gold,true)
+   if not starter and g.duplicate_drop(item,d):
+    d.inv[7]+=g.Loot.yield_parts(item)
+   else:
+    d.gear.append(item)
+    d.inv[kind]+=1
+    if starter and not d.eq[0] and not d.eq[1]:
+     d.eq[0]=true
+     d.slots[0]=item.id
+  g.book.boxed(d,starter,gold)
  d.pending96=[]
  return true
 
@@ -295,65 +290,116 @@ func roll():
  for i in range(1,6):draft[i]=dice.randi_range(0,9)
 
 func draw():
- g.box(g.ui,0,0,960,680,g.COAL)
- g.ui_type(34,46,["试玩档案" if trial else "旅程档案","驾驶员形象","离线行车记录"][screen],23,g.IVORY,true)
- g.slab(Rect2(513,18,128,38),g.settings.bind(2),"配乐关   N" if g.mixer98.quiet else "配乐开   N",false,true,"",14)
- g.slab(Rect2(653,18,132,38),g.settings.bind(0),"恢复声音  M" if g.music_off else "全部静音  M",false,true,"",14)
- g.slab(Rect2(799,18,126,38),back,"取消" if screen==1 else "返回",false,true,"left")
- g.box(g.ui,32,70,896,1,g.IRON)
+ var n=g.ui
+ g.box(n,0,0,960,680,Color("14141d"))
+ g.cockpit.strip(n,Rect2(0,0,960,68))
+ g.cockpit.icon(n,["book","face","map"][screen],Vector2(48,34),36)
+ g.ui_type(80,43,["试玩档案" if trial else "旅程档案","驾驶员形象","离线行车记录"][screen],22,g.IVORY,true)
+ g.cockpit.pin(n,Rect2(639,10,59,47),"radio",g.settings.bind(2),"恢复配乐" if g.mixer98.quiet else "关闭配乐","N",false,not g.mixer98.quiet)
+ g.cockpit.pin(n,Rect2(701,10,59,47),"audio",g.settings.bind(0),"恢复声音" if g.music_off else "静音","M",false,not g.music_off)
+ for j in 2:
+  if g.mixer98.quiet if j==0 else g.music_off:
+   var x=668+j*62
+   n.draw_line(Vector2(x-12,48),Vector2(x+13,19),g.FIRE,2.6,true)
+ g.slab(Rect2(790,13,138,43),back,"取消" if screen==1 else "返回",false,true,"left",15,"Esc")
  if screen==1:editor()
  elif screen==2:journal97()
  else:cards()
- g.ui_type(36,652,message if message!="" else "F2 打开档案     Esc 返回",14,g.ASH)
+ g.box(n,0,622,960,58,Color("101018"))
+ g.box(n,0,623,960,1,g.IRON)
+ g.ui_type(32,658,message if message!="" else ("形象会同步到车内" if screen==1 else "F2   档案     /     Esc   返回"),14,g.BRASS if message!="" else g.ASH)
+
+func portrait(v,r,h):
+ var n=g.ui
+ g.book.battle.view.bg(n,"coatroom",r)
+ var x=r.get_center().x
+ var y=r.end.y-r.size.y*0.135
+ g.skin.light(x,y-h*0.45,r.size.x*0.76,h,Color("ffaf5a"),0.14)
+ g.shadow(n,Vector2(x,y),h*0.215,7)
+ person(n,v,x,y-h,h,0 if g.reduced else roundf(sin(g.menu_clock*2.6)*1.35))
+ n.draw_rect(r,Color("614b3c"),false,1.0)
+
+func drive_settings():
+ if g.s.is_empty() or g.s.dead:return
+ screen=-1
+ g.focus82=-1
+ g.go90(4)
 
 func cards():
  if until<Time.get_ticks_msec() and prompt!="":
   message=""
   prompt=""
  var d=g.s
- g.cabin.panorama(g.ui,"garage",Rect2(32,93,274,337))
- g.box(g.ui,32,93,274,337,Color("100f1cab"))
- person(g.ui,clean(d.get("driver95",prestart)),169,110,298)
- g.slab(Rect2(32,443,274,42),edit,"编辑驾驶员形象")
+ var n=g.ui
+ var cockpit=g.cockpit
+ var art=g.book.battle.view
+ portrait(clean(d.get("driver95",prestart)),Rect2(28,87,276,341),254)
+ g.slab(Rect2(28,442,276,46),edit,"更换形象",false,true,"face",16)
  for i in cache.size():
-  var y=95+94*i
+  var y=87+95*i
   var card=d if i==slot else cache[i]
   var active=i==slot
-  var bad=card.get("broken",false)
+  var bad=card.get("broken",false) or (active and g.storage_failure)
   var empty=card.is_empty() or card.get("empty",false)
-  g.ui_type(342,y+23,"档案 %d"%(i+1),17,g.BRASS if active else g.IVORY,true)
-  var info="未出发" if empty else ("无法读取" if bad else "%s   Lv.%d     %.2f km"%[g.NAMES[int(card.k)*10+int(card.lv)-1],int(card.lv),card.d])
-  g.ui_type(342,y+55,info,15,g.ASH)
-  if active:g.ui_type(912,y+40,"不可写入" if g.storage_failure else "使用中",15,g.BRASS,true,1)
-  else:g.slab(Rect2(786,y+7,138,42),load_slot.bind(i),"确认切换" if prompt==str(i) else ("新旅程" if empty else "载入档案"),false,not bad)
-  g.box(g.ui,342,y+75,582,1,g.IRON)
+  var r=Rect2(321,y,611,85)
+  var c=g.BRASS if active else g.ASH
+  g.box(n,321,y,611,85,Color("24212a" if active else "1c1b25"))
+  if active:g.box(n,321,y,4,85,g.BRASS)
+  var clear=not bad and not empty
+  if clear:
+   var area=int(card.get("trail",{}).get("area",0))
+   var sub=Rect2(326,y+2,230,81)
+   art.bg(n,"region"+str(area),sub)
+   g.skin.mist(sub,Color("1b1c2200"),Color("24212a" if active else "1c1b25"),true)
+   g.box(n,329,y+7,40,22,Color("130e14dd"))
+   g.ui_type(349,y+23,"0%d"%(i+1),14,c,true,0.5)
+   head(n,clean(card.get("driver95",BASIS)),419,y+9,79)
+   g.ui_type(491,y+32,g.book.REGIONS[area],17,g.IVORY,true)
+   g.book.view.fit(491,y+61,"Lv.%d   %s   /   %.1f km"%[card.lv,g.NAMES[int(card.k)*10+int(card.lv)-1],card.d],274,14,g.ASH)
+  else:
+   g.ui_type(353,y+50,"0%d"%(i+1),17,c,true)
+   cockpit.icon(n,"warn" if bad else "turn",Vector2(421,y+42),32,Color.WHITE if bad else Color("9d8880"))
+   g.ui_type(467,y+48,"无法读取 · 原件已保留" if bad else "等待出发",16,g.FIRE if bad else g.ASH)
+  if active:
+   g.ui_type(912,y+49,"不可写入" if bad else "当前旅程",15,c,true,1)
+  else:
+   g.slab(Rect2(782,y+20,138,45),load_slot.bind(i),"确认切换" if prompt==str(i) else ("新旅程" if empty else "载入档案"),prompt==str(i),not bad,"",15)
  var can_load=not manual.is_empty() and not manual.get("broken",false) and not manual.get("empty",false)
  var note="暂无记录"
  if manual.get("broken",false):note="不可读取"
  if can_load:note="%.2f km    Lv.%d"%[manual.d,manual.lv]
- g.ui_type(342,397,"手动存档    "+note,15,g.IVORY,true)
- g.slab(Rect2(342,416,173,41),save_point,"确认覆盖" if prompt=="save" else "保存进度",false,not d.is_empty() and not d.dead)
- g.slab(Rect2(528,416,196,41),load_slot.bind(slot,true),"确认回档" if prompt=="load" else "读取进度",false,can_load)
- g.ui_type(342,483,"回档会替换当前旅程。待领补给独立保留。",14,g.ASH)
- g.box(g.ui,32,509,896,1,g.IRON)
- var n=ready_count()
- var condition="可挂机"
+ g.ui_type(333,399,"手动存档",17,g.IVORY,true)
+ g.ui_type(460,398,note,15,g.ASH)
+ g.slab(Rect2(328,423,187,49),save_point,"确认覆盖" if prompt=="save" else "保存进度",prompt=="save",not d.is_empty() and not d.dead,"",16,"保存当前旅程，不改变自动存档")
+ g.slab(Rect2(528,423,196,49),load_slot.bind(slot,true),"确认回档" if prompt=="load" else "读取进度",prompt=="load",can_load,"",16,"回档会替换当前旅程，待领补给保留")
+ if prompt=="load":g.ui_type(744,454,"将替换当前进度",15,g.FIRE,true)
+ var count=ready_count()
+ var last=d.get("report96",{})
+ var condition="行驶中退出即可挂机"
+ var settings=false
  if not eligible():
-  if d.is_empty() or d.dead:condition="出发后可用"
-  elif g.paused:condition="请先恢复行驶"
-  elif not g.pilot():condition="请在旅程 → 驾驶中启用当前模式的自动驾驶"
+  if d.is_empty() or d.dead:condition="上路后可启用"
+  elif g.paused:condition="先解除暂停"
+  elif not g.pilot():
+   condition="当前未启用"
+   settings=true
   elif d.inv[11]<=0:condition="能源耗尽"
   elif d.gap<=0:condition="黑雾已追上"
-  else:condition="停车中，恢复行驶后可用"
- var last=d.get("report96",{})
- var detail="行驶中退出或切换档案开始计时。离线无战斗、剧情和新疾病。"
+  else:condition="需恢复行驶"
+ var bar=Rect2(28,508,904,98)
+ g.box(n,28,508,904,98,Color("1c1e28"))
+ art.bg(n,"autodash",Rect2(28,508,345,98),0.34)
+ g.skin.mist(Rect2(28,508,347,98),Color("15141cd6"),Color("1c1e28"),true)
+ g.ui_type(48,544,"离线行驶   ×0.2",19,g.IVORY,true)
+ g.ui_type(48,578,condition,14,g.JADE if eligible() else g.ASH,true)
  if not last.is_empty():
-  detail="上次推进 %d 分钟    %.2f km    耗能 %.2f    雾距 %+.2f km    %s"%[int(last.elapsed/60),last.km,last.fuel,last.fog,last.reason]
- g.ui_type(36,547,"离线行驶   ×0.2     "+condition,17,g.IVORY,true)
- g.ui_type(36,581,detail,15,g.BRASS)
- g.ui_type(36,611,"待领 %d 份   ·   每 10 km 发现一箱，首箱后需机械臂。黑雾照常逼近。"%n,14,g.ASH)
- g.slab(Rect2(603,530,155,40),show_log97.bind(0),"行车记录",false,not d.get("logs97",[]).is_empty())
- g.slab(Rect2(777,530,148,40),claim,"领取补给",true,n>0)
+  g.ui_type(269,543,"上次行车",14,g.ASH)
+  g.ui_type(269,577,"%.2f km    %s"%[last.km,OFFLINE.duration(last.elapsed)],16,g.BRASS,true)
+ elif settings:g.slab(Rect2(267,533,156,45),drive_settings,"驾驶设置",false,true,"gear",15)
+ else:g.ui_type(265,562,"每 10 km 搜索一次补给",14,g.ASH)
+ if not last.is_empty() and settings:g.cockpit.pin(n,Rect2(512,532,58,48),"gear",drive_settings,"开启自动驾驶")
+ g.slab(Rect2(596,532,148,47),show_log97.bind(0),"行车记录",false,not d.get("logs97",[]).is_empty(),"book",15)
+ g.slab(Rect2(758,532,161,47),claim,"领取 ×%d"%count if count else "暂无补给",count>0,count>0,"pouch",16)
 
 func show_log97(i):
  screen=2
@@ -392,27 +438,47 @@ func journal97():
  g.ui_type(686,578,"所有行程待领 %d 份"%ready_count(),15,g.BRASS,false,1)
  g.slab(Rect2(710,552,208,41),claim,"领取全部补给",true,ready_count()>0)
 
+func dress(i):
+ var palette=[[0,0],[1,2],[3,3]]
+ draft[4]=palette[i][0]
+ draft[5]=palette[i][1]
+ g.ui.queue_redraw()
+
+func revert():
+ draft=clean(g.s.get("driver95",prestart))
+ g.ui.queue_redraw()
+
 func editor():
- g.cabin.panorama(g.ui,"garage",Rect2(32,94,335,438))
- g.box(g.ui,32,94,335,438,Color("100f1ca8"))
- person(g.ui,draft,199,114,394)
- for j in 2:g.slab(Rect2(394+109*j,98,97,38),set_value.bind(0,j),["男","女"][j],draft[0]==j)
- g.slab(Rect2(792,98,133,38),roll,"随机搭配")
+ var n=g.ui
+ portrait(draft,Rect2(27,92,331,439),325)
+ for j in 2:g.slab(Rect2(390+111*j,95,103,44),set_value.bind(0,j),["男","女"][j],draft[0]==j)
+ g.slab(Rect2(762,95,162,44),roll,"随机搭配",false,true,"swap",15)
  for i in 5:
-  var r=Rect2(394+i*107,164,101,42)
-  g.slab(r,set_category.bind(i),["发型","脸型","表情","上衣","裤子"][i],category==i)
+  var r=Rect2(390+i*108,158,101,47)
+  var on=category==i
+  g.ui_type(r.get_center().x,188,["发型","脸型","表情","上衣","裤子"][i],17,g.BRASS if on or g.hot(r) else g.ASH,true,0.5)
+  g.box(n,r.position.x+8,202,85,2,g.BRASS if on else g.IRON)
+  g.bind_hit(r,set_category.bind(i))
  for j in 10:
-  var r=Rect2(394+j%5*107,232+int(j/5)*145,101,132)
+  var r=Rect2(390+j%5*108,224+int(j/5)*149,101,139)
   var on=draft[category+1]==j
-  g.skin.pad(r,Color("292830") if on else Color("1c1c23"),g.BRASS if on or g.hot(r) else g.IRON,3)
+  n.draw_rect(r,Color("30262a" if on else "1c1d27"))
+  if on or g.hot(r):
+   g.skin.mist(r,Color("92653b33"),Color("1c182000"))
+   g.skin.edge(r,g.BRASS if on else g.ASH)
+   g.skin.light(r.get_center().x,r.position.y+58,96,130,g.BRASS,0.2)
   var look=draft.duplicate()
   look[category+1]=j
-  if category<=2:head(g.ui,look,r.position.x+50,r.position.y+12,88)
-  else:piece(g.ui,category,draft[0]*10+j,Rect2(r.position+Vector2(10,12),Vector2(81,88)))
-  g.ui_type(r.position.x+50,r.position.y+119,("已选  " if on else "")+str(j+1),14,g.BRASS if on else g.ASH,on,0.5)
+  if category<=2:head(n,look,r.position.x+50,r.position.y+16,89)
+  else:piece(n,category,draft[0]*10+j,Rect2(r.position+Vector2(10 if category==3 else 18,11),Vector2(81 if category==3 else 67,92)))
+  g.ui_type(r.position.x+50,r.position.y+123,"%02d"%(j+1),14,g.BRASS if on else g.ASH,on,0.5)
+  if on:g.skin.icon("check",r.end.x-15,r.end.y-19,17,g.JADE)
   g.bind_hit(r,set_value.bind(category+1,j))
- g.slab(Rect2(712,556,211,48),apply,"保存形象",true)
- g.ui_type(34,583,"每类 10 款，切换性别可看另一套。",15,g.ASH)
+ for i in 3:
+  g.slab(Rect2(28+i*112,551,106,45),dress.bind(i),["公路","机修","救护"][i],false,true,"",15,"试穿整套服装，保留你的脸型和表情")
+ g.slab(Rect2(398,551,147,45),revert,"还原",false,true,"swap",15,"还原为打开更衣间时的形象")
+ g.slab(Rect2(688,548,236,55),apply,"保存形象",true,true,"face",17)
+
 # Driver sprite regions in original texture pixels. Layout units: 1000 per standing sprite.
 const BOXES=[[[27, 40, 253, 219], [309, 40, 230, 214], [594, 67, 208, 186], [849, 35, 243, 221], [27, 303, 253, 216], [301, 322, 251, 199], [573, 307, 255, 213], [850, 321, 228, 198], [52, 567, 194, 228], [294, 584, 254, 214], [564, 600, 242, 205], [854, 565, 221, 249], [25, 842, 262, 221], [289, 860, 255, 208], [551, 877, 298, 194], [858, 860, 234, 194], [42, 1128, 204, 211], [295, 1096, 253, 249], [572, 1125, 228, 247], [836, 1114, 254, 213]], [[38, 12, 241, 256], [323, 12, 218, 256], [569, 16, 265, 252], [869, 13, 223, 255], [27, 292, 247, 256], [303, 293, 255, 256], [592, 286, 214, 265], [848, 290, 254, 257], [33, 569, 249, 255], [316, 569, 229, 255], [579, 579, 238, 245], [861, 576, 225, 248], [31, 847, 238, 243], [305, 850, 246, 240], [586, 848, 226, 242], [852, 849, 240, 241], [28, 1118, 244, 253], [313, 1117, 226, 254], [572, 1122, 248, 246], [848, 1116, 260, 252]], [[33, 115, 236, 130], [313, 109, 231, 136], [586, 105, 229, 142], [863, 111, 231, 136], [33, 374, 229, 156], [311, 373, 229, 141], [586, 363, 229, 167], [862, 380, 227, 131], [32, 638, 237, 135], [315, 648, 219, 135], [584, 643, 230, 130], [864, 639, 229, 134], [34, 908, 228, 132], [312, 902, 225, 136], [588, 909, 223, 145], [865, 904, 225, 136], [41, 1159, 221, 161], [311, 1178, 228, 124], [588, 1172, 224, 134], [863, 1178, 226, 135]], [[13, 23, 285, 258], [306, 23, 264, 257], [577, 24, 263, 257], [847, 19, 267, 261], [15, 297, 273, 264], [295, 297, 267, 264], [569, 297, 270, 264], [847, 294, 266, 266], [13, 577, 276, 255], [294, 577, 267, 255], [572, 580, 254, 252], [847, 582, 259, 250], [23, 846, 262, 248], [311, 840, 244, 254], [580, 845, 249, 250], [850, 844, 255, 251], [17, 1112, 265, 265], [302, 1112, 255, 265], [579, 1112, 254, 264], [853, 1112, 252, 265]], [[69, 19, 184, 251], [338, 20, 181, 251], [604, 19, 182, 252], [870, 20, 182, 251], [69, 300, 184, 250], [335, 300, 186, 250], [604, 300, 182, 250], [870, 300, 183, 250], [71, 579, 181, 249], [338, 580, 180, 248], [627, 580, 139, 248], [884, 580, 152, 248], [93, 857, 136, 249], [360, 857, 136, 249], [623, 857, 144, 249], [893, 858, 139, 248], [87, 1136, 150, 248], [363, 1136, 133, 248], [628, 1136, 136, 248], [890, 1136, 143, 248]]]
 const HAIR=[[0, 0, 376, 274], [0, 9, 364, 292], [0, 31, 336, 265], [0, 0, 368, 289], [0, 0, 397, 280], [0, 18, 380, 275], [0, 0, 381, 275], [0, 7, 360, 280], [0, 0, 325, 295], [0, 0, 393, 265], [0, 11, 380, 308], [0, 0, 341, 305], [37, 0, 434, 302], [0, 0, 375, 300], [0, 16, 454, 287], [0, 12, 365, 279], [0, 8, 353, 300], [23, 0, 386, 314], [0, 6, 379, 349], [0, 0, 390, 292]]

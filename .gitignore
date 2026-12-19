@@ -1,5 +1,7 @@
 .godot/
 .import/
+*.import
+*.uid
 export_credentials.cfg
 .env*
 *.log

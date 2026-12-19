@@ -1,10 +1,11 @@
 extends RefCounted
+const Campaign=preload("res://validate10.gd")
 static func future(path):
  if not FileAccess.file_exists(path):return false
  var reader=JSON.new()
  if reader.parse(FileAccess.get_file_as_string(path))!=OK:return false
  var obj=reader.data
- return obj is Dictionary and typeof(obj.get("version",0)) in [TYPE_INT,TYPE_FLOAT] and obj.get("version",0)>5
+ return Campaign.future(obj)
 
 static func read(path):
  if not FileAccess.file_exists(path):return {}
@@ -12,11 +13,12 @@ static func read(path):
  if parser.parse(FileAccess.get_file_as_string(path))!=OK:return {}
  var d=parser.data
  if not d is Dictionary:return {}
- if typeof(d.get("version",0)) not in [TYPE_INT,TYPE_FLOAT] or d.get("version",0)>5:return {}
+ if not Campaign.index(d.get("version",0),Campaign.VERSION) or Campaign.future(d):return {}
  if d.get("empty",false)==true:return {"empty":true}
  for k in ["lv","k","d","gap","clock","n","hp","friend","crew","today","left"]:
   if typeof(d.get(k)) not in [TYPE_INT,TYPE_FLOAT]:return {}
- if d.lv<1 or d.lv>10 or d.k<0 or d.k>2:return {}
+ if not Campaign.index(d.lv,10,1) or not Campaign.index(d.k,2) or not Campaign.index(d.n) or not Campaign.index(d.crew,2):return {}
+ if not d.get("event") is String or not d.get("dead") is bool:return {}
  for k in ["dead","core","gold","plan","gun","rescue","date","event"]:
   if not d.has(k):return {}
  if d.event in ["学校","雾犬","野猪"] and not d.has("enemy"):return {}
@@ -47,7 +49,7 @@ static func read(path):
   for a in p.slots:
    if not a.is_empty() and (a.size()!=2 or a[0]<0 or a[0]>5):return {}
   var r=d.radio90
-  if not r.get("messages") is Array or r.get("phase",-1)<0 or r.phase>7:return {}
+  if not r.get("messages") is Array or not Campaign.index(r.get("phase"),7):return {}
   for key in ["at","place","trust","new","water"]:
    if typeof(r.get(key)) not in [TYPE_INT,TYPE_FLOAT]:return {}
   for m in r.messages:
@@ -89,6 +91,7 @@ static func read(path):
    if typeof(g.get("model",0)) not in [TYPE_FLOAT,TYPE_INT] or g.get("model",0)<0 or g.get("model",0)>2:return {}
    if g.kind<0 or g.kind>=6 or g.grade<0 or g.grade>6 or seen.has(int(g.id)):return {}
    if g.id<1 or g.id>d.serial or g.plus<0 or g.plus>15 or g.level<1 or g.level>10:return {}
+   if g.has("socket10") and (not g.socket10 is String or not g.mods.has(g.socket10) or g.socket10 not in ["伤害","攻速","暴击","减伤","节能","车速","维修","战利零件","闪避"]):return {}
    for value in g.mods.values():
     if typeof(value) not in [TYPE_INT,TYPE_FLOAT]:return {}
    seen[int(g.id)]=int(g.kind)
@@ -103,7 +106,7 @@ static func read(path):
    if tag not in ["箱","金箱","站","雾犬","野猪","军火商","阿遥","入口","岔路"]:return {}
   for k in ["next","fuel","box","battle","gate","gold"]:
    if typeof(d.route.get(k)) not in [TYPE_FLOAT,TYPE_INT]:return {}
- if not valid98(d):return {}
+ if not valid98(d) or not Campaign.valid(d):return {}
  return d
 
 static func number98(value,hi=1000000000):
@@ -132,6 +135,7 @@ static func valid98(d):
   for part in a.tunes:
    if typeof(part) not in [TYPE_FLOAT,TYPE_INT] or part< -1 or part>1 or int(part)!=part:return false
  if d.event=="改装" and not int(d.lv) in [1,3,6]:return false
+ if not d.get("route") is Dictionary:return false
  if d.route.has("before_fork"):
   if not d.route.before_fork is Array or d.route.before_fork.size()!=5:return false
   for v in d.route.before_fork:
@@ -177,8 +181,8 @@ static func valid98(d):
  return true
 static func write(path,d):
  if future(path):return false
- var raw=JSON.stringify(d if not d.is_empty() else {"empty":true,"version":5})
- if FileAccess.file_exists(path) and FileAccess.get_file_as_string(path)==raw:return true
+ var raw=JSON.stringify(d if not d.is_empty() else {"empty":true,"version":Campaign.VERSION})
+ if FileAccess.file_exists(path) and FileAccess.get_file_as_string(path)==raw:return not read(path).is_empty()
  var temp=path+".tmp"
  var f=FileAccess.open(temp,FileAccess.WRITE)
  if not f:return false
@@ -191,7 +195,19 @@ static func write(path,d):
  var dir=DirAccess.open(path.get_base_dir())
  var name=path.get_file()
  if not dir:return false
- if not read(path).is_empty():
+ var old=read(path)
+ # Preserve the first valid pre-upgrade file separately from the rotating
+ # backup. Also cover a damaged primary recovered through its .bak.
+ if not d.is_empty() and d.get("version",0)>=6 and not FileAccess.file_exists(path+".pre-v6"):
+  var src=path
+  var legacy=old
+  if old.is_empty():
+   src=path+".bak"
+   legacy=read(src)
+  if not legacy.is_empty() and not legacy.get("empty",false) and legacy.get("version",0)<6:
+   if dir.copy(src,path+".pre-v6.tmp")!=OK:return false
+   if dir.rename(name+".pre-v6.tmp",name+".pre-v6")!=OK:return false
+ if not old.is_empty():
   if dir.copy(path,path+".bak.tmp")!=OK:return false
   if dir.rename(name+".bak.tmp",name+".bak")!=OK:return false
  return dir.rename(name+".tmp",name)==OK

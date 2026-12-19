@@ -76,6 +76,8 @@ func trim_part(node:CanvasItem,kind:int,at:Vector2,scale_factor:float,angle:floa
 var pitch97=0.0
 var _deployment:=0.0
 var _last_time:=-1.0
+var _swing_time:=-1.0
+var _swing:=0.0
 
 
 func _init() -> void:
@@ -202,7 +204,7 @@ func _fitting(n:CanvasItem,kind:int,at:Vector2,k:float,a:float,left:bool,span:fl
  return span
 
 func _turret(n:CanvasItem,gun:bool,pivot:Vector2,target:Vector2,k:float,recoil:float) -> Vector2:
- var left=not gun or (target!=Vector2.ZERO and target.x<pivot.x)
+ var left=(not gun and target==Vector2.ZERO) or (target!=Vector2.ZERO and target.x<pivot.x)
  var angle=0.028 if left else -0.045
  if target!=Vector2.ZERO:
   var vec=target-pivot
@@ -229,7 +231,7 @@ func _turret(n:CanvasItem,gun:bool,pivot:Vector2,target:Vector2,k:float,recoil:f
  _part(n,"pivot",pivot+Vector2(0,6)*k,Vector2(8,8),k*0.87)
  return slide+dir*_fitting(n,kind,slide,k,angle,left,54.0 if gun else 42.0)*k
 
-func paint(node:CanvasItem, rect:Rect2, route:int, stage:int, equipped:Array, arm:bool, target:Vector2, recoil:Vector2, grab:float, time:float) -> Array:
+func paint(node:CanvasItem, rect:Rect2, route:int, stage:int, equipped:Array, arm:bool, target:Vector2, recoil:Vector2, grab:float, time:float, swivel_bow:bool=false) -> Array:
  var idx=route*6+clampi(stage,0,5)
  var spec:Array=SOCKETS[idx] if stage<6 else LATE[route*4+stage-6]
  var ratio=rect.size/Vector2(spec[0][0],spec[0][1])
@@ -280,8 +282,20 @@ func paint(node:CanvasItem, rect:Rect2, route:int, stage:int, equipped:Array, ar
  var gun=bool(equipped[1])
  var open_bike=stage<2 and not (route==1 and stage==1)
  if bow:
-  var p=_mount(node,points[1],k,32*k)
-  result[0]=_turret(node,false,p,target if target.x<p.x else Vector2.ZERO,k,recoil.x)
+  var socket:Vector2=points[1]
+  var swing:=0.0
+  var front:=swivel_bow and target.x>rect.get_center().x
+  if node is Node2D:
+   var elapsed:=clampf(time-_swing_time,0,0.25)
+   _swing_time=time
+   _swing=move_toward(_swing,1.0 if front else 0.0,elapsed*6.9)
+   swing=smoothstep(0,1,_swing)
+  var height=maxf(32*k,socket.y-rect.position.y+(62.0 if gun else 23.0)*k)
+  var p=_mount(node,socket,k,lerpf(32*k,height,swing),swing*13*k)
+  var direction=target if target.x<p.x else Vector2.ZERO
+  if front and swing>0.47:
+   direction=target-Vector2(0,154.0 if gun else 130.0)
+  result[0]=_turret(node,false,p,direction,k,recoil.x)
  if gun:
   var socket:Vector2=points[2]
   var lift=28*k

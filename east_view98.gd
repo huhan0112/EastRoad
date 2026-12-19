@@ -29,49 +29,6 @@ func backdrop(node,i,r,focus=0.5):
 func text(x,y,t,sz=16,c=PAPER,align=0.0,bold=true):
  g.label82(x,y,t,sz,c,align,bold)
 
-func intro():
- var k=maxi(g.start_index,0)
- var now=0.0 if g.reduced else g.menu_clock
- var ui=g.dash
- backdrop(g,0,Rect2(0,0,1200,450),0.56)
- g.motion.title_sky(now)
- ui.mist(Rect2(0,0,830,450),Color("0c101cfb"),Color("0e0f1b00"),true)
- ui.mist(Rect2(0,291,1200,159),Color("12102000"),Color("090914ed"))
- for j in 20:
-  var u=fposmod(now*0.062+j*0.293,1.0)
-  g.box(g,545+fposmod(137*j+now*5,642),341-u*197,2,2,Color(AMBER,0.55*sin(u*PI)))
- g.box(g,52,33,44,2,AMBER)
- text(108,39,"E A S T   R O A D     /     0.9.9"+("    独立试玩" if g.profiles.trial else ""),13,AMBER)
- text(46,109,"雾线以东",56,PAPER)
- text(52,151,"“能听见吗？桥断了，学校的钟还在响。”",18,PAPER,0,false)
- text(52,182,"去旧桥小学找老葛，重启东岸的信标。",16,DIM,0,false)
- var tex=g.vehicle95(k,0)
- var size=tex.get_size()
- size=(size*minf(395.0/size.x,197.0/size.y)).round()
- var x=862
- var pos=Vector2(x-size.x/2,398-size.y)
- g.shadow(g,Vector2(x,396),size.x*0.54,11)
- g.motion.title_car(k,tex,Rect2(pos,size),now)
- for j in 3:
-  var a=53+157*j
-  var r=Rect2(a,219,144,53)
-  var on=j==k
-  var hot=r.has_point(g.get_local_mouse_position()) and not g.testing()
-  var c=g.PAINT[j]
-  g.box(g,a,219,144,53,Color("332b30df") if on or hot else Color("100f1ace"))
-  g.box(g,a,270,144,2,c if on else RULE)
-  ui.icon(["target","shield","speed"][j],a+26,246,20,c if on else DIM)
-  text(a+48,252,["进攻型","生存型","速度型"][j],17,PAPER if on else DIM)
-  g.road_hits.append([r,e.turn.bind(j)])
- text(52,308,g.NAMES[k*10],23,PAPER)
- text(52,336,["武器伤害 +30%","高耐久，自带减伤","速度快，能耗低"][k]+"     /     Lv.4  改成"+g.NAMES[k*10+3],15,g.PAINT[k])
- g.road_btn(52,366,212,50,"向东出发    ↵",e.begin_trip,"right",true,true,19)
- g.road_btn(279,366,154,50,"驾驶员与档案",g.profiles.open)
- g.road_btn(446,366,121,50,"试车场",g.preview.bind(k,0))
- if g.mini:g.road_btn(1028,15,149,35,"恢复大窗",g.mode)
- if not g.old_save.is_empty():g.road_btn(947,396,228,38,"载入旧版旅程",g.load_old)
- elif not g.mini:g.road_btn(1067,383,113,34,"开声音 M" if g.music_off else "静音  M",g.settings.bind(0),"",false,true,14)
-
 func map_text(x,y,t,size=15,c=PAPER,b=true,align=0.0):
  g.ui_type(x,y,t,size,c,b,align)
 
@@ -118,7 +75,7 @@ func road_map():
  map_text(349,411,e.HELPS[i] if not d.clears[i] else "最快 %.1f 秒    /    深雾胜场 %d"%[d.best[i],d.stars[i]],14,SKY)
  var amt=e.REWARD[i]*(2 if e.hard else 1)
  var guaranteed="机枪" if i==0 and not d.clears[0] else ("史诗以上装备" if e.hard else "稀有以上装备")
- map_text(349,442,"零件 ×%d    核心 ×%d    食物 ×2    %s"%[amt,2+i+int(e.hard),guaranteed],15,AMBER)
+ map_text(349,442,"零件 ×%d    核心 ×%d    食物 ×2    %s"%[amt,1+i+int(e.hard),guaranteed],15,AMBER)
  var reason=e.blocked(i,e.hard)
  var price=e.fee(i,e.hard)
  var no_weapon=reason=="需武器和弹药"
@@ -131,70 +88,15 @@ func road_map():
   elif s.inv[1] and s.inv[6]:caption="装上机枪"
   elif s.inv[0] and s.inv[7]:caption="补弩箭 12 支  ·  零件 −1"
   g.slab(Rect2(565,494,367,48),e.prepare_bow,caption,true)
+ elif e.REGION[i]!=g.book.area():
+  g.slab(Rect2(565,494,367,48),visit.bind(e.REGION[i]),"查看  "+g.book.REGIONS[e.REGION[i]],true,true,"map",17)
  else:g.slab(Rect2(565,494,367,48),e.enter.bind(i,e.hard),"出发   /   "+e.PLACES[i] if reason=="" else reason,true,reason=="","",17)
- map_text(29,578,"东岸已通电。挑战深雾，带回更好的装备。" if count==3 else "找齐天线、发报机和电源，给东岸发出信号。每座据点都可反复挑战。",14,DIM,false)
+ if count<3:map_text(29,578,"找齐三件部件，给东岸发出信号。",14,DIM,false)
 
-func next_title():
- var s=g.s
- var d=e.data()
- if s.event=="箱" and s.n==1:return ["装上尾弩","在右侧拾取，或按 E"]
- if s.n==0:return ["捡回尾弩","第一只补给箱"]
- if not e.armed():
-  if s.inv[0] or s.inv[1]:return ["装好武器，备足弹药","点击准备武器"]
-  return ["寻找武器","服务站会提供尾弩"]
- if s.n==1:return ["击退第一只雾犬","尾弩自动射击"]
- if d.branch>0:return [d.route,"前方："+str(s.route.queue[0])]
- if not d.intel and s.n<=2:return ["接小林上车","在服务站领取补给"]
- if d.clears[2]>0:
-  for k in 3:
-   if d.stars[k]==0:return ["挑战深雾","在路线选择"+e.PLACES[k]]
-  if d.rigs.min()<2:return ["精制车载设备","在家园打开守卫工坊"]
-  return ["东岸信标已点亮","深雾清剿 %d 次"%d.stars.reduce(func(a,b):return a+b,0)]
- var i=e.target()
- if s.lv<e.LEVEL[i]:return ["改装至 Lv.%d"%e.LEVEL[i],"解锁"+e.PLACES[i]]
- if not e.unlocked(i):return [e.PLACES[i],"再行驶 %.2f km"%maxf(0,e.MILES[i]-s.d)]
- if i==0 and s.n==3 and e.first_east():return ["旧桥小学","解救修车师傅老葛"]
- return ["清理"+e.PLACES[i],"点此进入据点"]
-
-func objective():
- var s=g.s
- var d=e.data()
- if g.mini or g.combat() or g.choice() or s.event=="箱":return
- if g.menu_clock<e.reveal_until and s.event=="":
-  var f=clampf((e.reveal_until-g.menu_clock)*3,0,1)
-  g.dash.mist(Rect2(16,65,389,92),Color("12101df5",f),Color("100e1b00"),true)
-  text(34,94,"改装完成  /  Lv.%d"%s.lv,15,AMBER)
-  text(34,127,g.NAMES[s.k*10+g.stage()],22)
-  text(34,151,g.slot_info(s.k,s.lv),14,SKY)
-  return
- var next=next_title()
- var need=s.lv<10 and not e.ready_upgrade()
- var area=Rect2(20,64,300,94 if need else 68)
- var on=area.has_point(g.get_local_mouse_position()) and not g.testing()
- var shade=Color("11111dfb" if on else "11111deb")
- g.dash.corner(Rect2(0,49,412,139 if need else 108),shade)
- g.box(g,20,73,2,80 if need else 49,AMBER)
- text(36,91,next[0],18)
- text(36,118,next[1],14,DIM,0,false)
- text(237,91,"工坊  T" if d.stars.min()>0 and d.rigs.min()<2 else "路线  R",14,AMBER)
- var direct=not e.armed() and (s.inv[0] or s.inv[1]) and s.event in ["","入口"]
- if d.clears[2]>0 and d.stars.min()>0 and d.rigs.min()<2:
-  g.road_hits.push_front([area,e.forge.enter])
- else:g.road_hits.push_front([area,e.prepare_bow if direct else e.map])
- if s.event!="":return
- if e.ready_upgrade():
-  g.road_btn(20,144,294,39,"升级 Lv.%d   ·   %d 零件 / 1 核心   U"%[s.lv+1,g.COST[s.lv-1]],e.level_up,"up",true,true,15)
- elif s.lv<10:
-  text(36,147,"零件 %d/%d     核心 %d/1"%[s.inv[7],g.COST[s.lv-1],s.inv[8]],14,PAPER)
- if s.radio90.phase==1 and not d.flashed and not g.profiles.ready_count():
-  g.road_btn(932,62,250,36,"一路向北    /    闪灯回应",e.flash_lamps,"radio",false)
- if s.n<=4 and e.first_east() and s.journey.wait<=0:
-  var n=s.route.queue[0]
-  var km=maxf(0,s.route.next-s.d)
-  var tag={"箱":"补给箱","站":"服务站","雾犬":"雾犬","入口":"旧桥小学","阿遥":"车友"}.get(n,n)
-  g.dash.mist(Rect2(893,347,307,66),Color("100e1b00"),Color("11111df1"),true)
-  text(1169,385,"%s   %.0f m   →"%[tag,km*1000],16,PAPER,1)
-
+func visit(area):
+ g.book.open_map()
+ g.book.set_world(true)
+ g.book.inspect(area)
 
 func draw_king(node,id,pos,frame,scale_factor=1.0,light=0.0,opacity=1.0):
  var size=Vector2(288,204)*scale_factor
@@ -226,12 +128,12 @@ func enemy(pos,state,phase):
   g.dash.light(c.x,c.y,92,88,Color("5cf3ff"),0.12+0.07*sin(g.t*6.5))
 
 func battle():
+ var dark=Color("100e1af4")
  var s=g.s
  var d=e.data()
  if e.live():
   var i=d.active
   var name=e.BOSS[i] if e.boss() else "巡游雾犬"
-  var dark=Color("100e1af4")
   g.dash.corner(Rect2(0,49,409,117),dark)
   text(26,77,e.PLACES[i]+("  ·  深雾" if d.hard else "")+"     %d / %d"%[d.wave+1,e.waves()],15,AMBER)
   text(26,109,name,21)
@@ -241,11 +143,10 @@ func battle():
   if not g.reduced:g.box(g,27,122,230*maxf(health,g.motion.health),5,PAPER)
   g.box(g,27,122,230*health,5,Color("fa7759") if not e.armored() else AMBER)
   for j in range(1,4):g.box(g,27+roundf(230*j/4.0),122,1,5,Color("21182a82"))
-  g.dash.corner(Rect2(964,49,236,76),dark,true)
-  g.dash.icon("clock",1081,80,18,DIM)
-  text(1176,88,"%d 秒"%ceili(s.left),22,g.FIRE if s.left<10 else PAPER,1)
+  if g.mini:text(1176,88,"%d 秒"%ceili(s.left),22,g.FIRE if s.left<10 else PAPER,1)
  if g.mini:return
  var active=s.attack<=1.05 and s.attack>0 and d.cool<=0
+ var precise=active and s.attack<=0.38
  var cd=d.cool>0
  var label="反制   E" if active else ("充能 %.1f 秒"%d.cool if cd else "脉冲   E")
  var tip="敌人扑击前按 E"
@@ -255,22 +156,32 @@ func battle():
   label=["打断撕咬   E","击破重甲   E","反射落雷   E"][d.active] if active else label
   tip=["撕咬命中会回血","冲撞前反制可破甲","落雷会干扰射击"][d.active]
   if d.active==1 and not e.armored():tip="破甲剩余 %.1f 秒"%maxf(0,d.break_until-s.clock)
- if active:tip="反制成功可恢复 5 护盾"
- var x=992
- var y=79 if front else 318
- var area=Rect2(x,y+17,184,45)
- var hot=area.has_point(g.get_local_mouse_position()) and not g.testing()
- var c=SKY if active else (DIM if cd else AMBER)
- g.dash.mist(Rect2(x-61,y-26,269,106),Color("11101c00"),Color("100f1dfa"),true)
- if active and not g.reduced:g.dash.light(x+92,y+38,289,112,SKY,0.44+0.13*sin(15*g.t))
- text(x+92,y,tip,14,c,0.5)
- var fill=SKY if active else (Color("191721f1") if not hot or cd else Color("352a2a"))
- g.dash.pad(area,fill,c if not cd else RULE,5)
- text(x+92,y+46,label,17,g.COAL if active else (DIM if cd else PAPER),0.5)
+ if active:tip="增伤  ·  装填  ·  蓄电" if precise else "打断攻击    护盾 +5"
+ var x=974
+ var y=94
+ var area=Rect2(x,y,198,44)
+ var hot=area.has_point(g.cockpit.cursor())
+ var c=(AMBER if precise else SKY) if active else (DIM if cd else AMBER)
+ g.dash.corner(Rect2(884,49,316,123),dark,true)
+ if e.live():
+  var tm=maxi(0,ceili(s.left))
+  g.dash.icon("clock",898,78,19,DIM)
+  text(915,84,"%d"%tm,16,g.FIRE if tm<10 else PAPER)
+ if active and not g.reduced:g.dash.light(x+98,y+21,280,108,SKY,0.44+0.13*sin(15*g.t))
+ if active or hot or e.boss():text(x+99,81,tip,14,c,0.5)
+ if active:
+  g.cockpit.plate(g,area,"throttle" if precise else "ready",Color(1.18,1.21,1.16) if hot else Color.WHITE)
+  text(x+80,y+28,"精准反制" if precise else label.trim_suffix("   E"),17,Color("102a28"),0.5)
+  g.cockpit.keycap(g,Vector2(x+167,y+22),"E")
+ else:g.cockpit.action(g,area,label,false,not cd,"",16,hot)
  var f=clampf(1.0-(s.attack-1.05)/2.85,0,1)
- if active:f=clampf(s.attack/1.05,0,1)
- elif cd:f=clampf(1.0-d.cool/g.motion.cooldown,0,1)
- g.box(g,x+3,y+58,178*f,2,Color("21545a") if active else c)
+ if active:
+  f=clampf(1.0-s.attack/1.05,0,1)
+  g.box(g,x+6,y+47,186,6,Color("1e2d34"))
+  g.box(g,x+125,y+47,67,6,Color("745133"))
+  g.box(g,x+124,y+46,2,8,PAPER)
+ elif cd:f=clampf(1.0-d.cool/maxf(g.motion.cooldown,0.01),0,1)
+ g.box(g,x+6,y+47,186*f,6 if active else 3,c)
  if not cd and not g.paused:g.road_hits.push_front([area,e.counter])
  if e.pulse_time>g.t and not g.reduced and g.t-g.motion.parry_at>0.40:
   var p=1.0-(e.pulse_time-g.t)/0.32
@@ -280,41 +191,33 @@ func report():
  var a=e.data().report
  var i=int(a.id)
  var c=SKY if a.first else AMBER
- g.box(g,0,49,1200,364,Color("09091572"))
- g.dash.pad(Rect2(640,66,540,329),Color("12111cf9"),RULE,9)
- g.box(g,641,68,4,325,c)
+ g.dash.mist(Rect2(367,49,833,364),Color("0f101e00"),Color("100f19dc"),true)
+ g.cockpit.panel(g,Rect2(595,71,581,323))
+ g.box(g,614,71,122,3,c)
  if a.saved:
   var who=e.RESIDENT[i]
   var tex=g.home.people[g.home.ACTORS[who]]
   g.shadow(g,Vector2(220,380),43,6)
   g.stamp83(g,tex,156,215,128,164)
- text(668,104,e.PLACES[i]+"   /   "+("首次清理" if a.first else ("深雾清理" if a.elite else "清理完成")),19,c)
- text(1153,104,"%.1f 秒   ·   反制 %d 次"%[a.time,a.parry],15,DIM,1)
- text(668,144,("取得"+e.SIGNAL[i]+"，"+g.home.NAMES[e.RESIDENT[i]]+"已上车") if a.first else "物资已装车",24)
+ text(620,108,e.PLACES[i]+"   /   "+("首次清理" if a.first else ("深雾清理" if a.elite else "清理完成")),18,c)
+ text(1147,108,"%.1f 秒   ·   反制 %d 次"%[a.time,a.parry],15,DIM,1)
  if a.first:
-  var words=e.OUTRO[i].split("。")
-  text(668,175,words[0]+"。",15,PAPER,0,false)
-  text(668,199,words[1]+"。" if words.size()>1 and words[1]!="" else e.HELPS[i],15,PAPER,0,false)
- else:text(668,181,"前往路线可再次挑战。深雾难度保底史诗装备。",15,DIM)
- g.box(g,668,218,484,1,RULE)
- text(668,249,"零件 +%d     核心 +%d     食物 +2"%[a.parts,a.cores]+("     子弹 +36" if a.bullets else ""),17,AMBER)
- text(668,281,a.item,16,c)
- if a.first:text(668,309,g.home.ROOMS[e.RESIDENT[i]]+" 开工　·　工坊解锁"+e.forge.NAMES[i],14,DIM)
- elif a.elite:text(668,309,"深雾战利品　·　可在守卫工坊精制"+e.forge.NAMES[i],14,DIM)
- var uid=int(a.get("uid",0))
- var loot=g.gear_idx.get(uid,{})
- var worn=uid in g.s.slots
- var swap="装备战利品"
- if loot.size():
-  if loot.kind==1 and g.replacing(loot.kind)==0:swap="机枪替换尾弩"
-  elif g.replacing(loot.kind)>=0 or g.s.eq[loot.kind]:swap="换装"+g.PART[loot.kind]
-  elif loot.kind==1:swap="装上机枪"
- g.road_btn(668,332,152,43,"已装备" if worn else swap,e.wear_spoils,"",false,not worn and not loot.is_empty(),15)
- g.road_btn(830,332,125,43,"守卫工坊",e.report_forge,"",false,true,15)
- g.road_btn(965,332,187,43,"继续向东   E",e.leave_report.bind(-1),"right",true,true,15)
+  text(620,145,"取得"+e.SIGNAL[i]+"，"+g.home.NAMES[e.RESIDENT[i]]+"已上车",23)
+  g.book.view.road_text(621,179,e.OUTRO[i],525,15,PAPER)
+ else:
+  text(621,147,"深雾战利品" if a.elite else "据点已肃清",22)
+  text(621,180,"可在守卫工坊精制"+e.forge.NAMES[i] if a.elite else "深雾难度保底史诗装备",15,DIM)
+ var loot=g.gear_idx.get(int(a.get("uid",0)),{})
+ if not loot.is_empty():g.book.spoils.footer_item(loot)
+ else:text(622,250,"装备已处理",17,DIM)
+ text(621,312,"零件 +%d     核心 +%d     食物 +2"%[a.parts,a.cores]+("     子弹 +36" if a.bullets else ""),15,AMBER)
+ if a.first:text(1147,312,g.home.ROOMS[e.RESIDENT[i]]+"开工",15,SKY,1)
+ g.road_btn(619,331,151,43,"守卫工坊",e.report_forge,"forge",false,true,15)
+ g.road_btn(782,331,153,43,"查看家园",e.leave_report.bind(7),"",false,true,15)
+ g.road_btn(947,331,200,43,"继续向东   E",e.leave_report.bind(-1),"right",true,true,15)
 
 func fork_view():
- g.dash.pad(Rect2(618,83,557,288),NIGHT,RULE,7)
+ g.cockpit.panel(g,Rect2(618,83,557,288))
  text(644,125,"废城岔路",25)
  text(1148,124,"下一段  /  选择两处路标",14,DIM,1)
  var labels=["沿河搜集   1","追踪兽群   2"]
@@ -330,27 +233,40 @@ func plans():
  var s=g.s
  var idx=e.AT.find(s.lv+1)
  if idx<0:return
- g.dash.pad(Rect2(605,64,574,333),Color("12111afb"),RULE,8)
- g.box(g,606,68,4,323,AMBER)
- text(632,101,"升级至 Lv.%d   /   二选一"%[s.lv+1],19,AMBER)
- text(1154,100,"零件 −%d    核心 −1"%g.COST[s.lv-1],15,DIM,1)
- text(632,150,g.NAMES[s.k*10+s.lv],23)
- text(632,183,g.slot_info(s.k,s.lv+1),15,SKY)
- g.shadow(g,Vector2(1026,200),105,6)
- g.car_image95(g,s.k,s.lv,907,108,234,98)
+ var ui=g.cockpit
+ g.dash.mist(Rect2(505,49,695,364),Color("0a091200"),Color("0a0912ad"),true)
+ ui.panel(g,Rect2(596,63,585,334))
+ g.dash.mist(Rect2(598,67,580,154),Color("8a552932"),Color("2a253300"))
+ g.box(g,617,63,102,3,AMBER)
+ text(622,101,"底盘改装    Lv.%d"%[s.lv+1],17,AMBER)
+ text(621,141,g.NAMES[s.k*10+s.lv],24)
+ text(622,174,g.slot_info(s.k,s.lv+1),15,SKY)
+ ui.icon(g,"parts",Vector2(636,203),31)
+ text(658,209,"−%d"%g.COST[s.lv-1],16,DIM)
+ ui.icon(g,"core",Vector2(725,203),31)
+ text(748,209,"−%d"%g.book.CORE_COST[s.lv-1],16,DIM)
+ g.dash.light(991,155,309,150,AMBER,0.20)
+ g.shadow(g,Vector2(998,205),137,7)
+ g.car_image95(g,s.k,s.lv,839,81,312,127)
+ var labels=[["伤害 +18%","能耗 −15%"],["公路胜利  零件 +2","最大耐久 +25"],["反制伤害 +35","生产速度 +25%"]]
  for j in 2:
-  var x=632+266*j
-  var r=Rect2(x,223,254,103)
-  var hot=r.has_point(g.get_local_mouse_position()) and not g.testing()
-  var c=AMBER if j==0 else SKY
-  g.dash.pad(r,Color("363039") if hot else Color("24232e"),c if hot else RULE,5)
-  g.box(g,x+1,226,3,96,c)
-  text(x+17,257,e.PATHS[idx][j],19,c)
-  text(x+230,256,str(j+1),15,DIM,1)
-  text(x+17,296,e.EFFECTS[idx][j],15,PAPER,0,false)
+  var x=614+275*j
+  var r=Rect2(x,228,271,103)
+  var hot=r.has_point(ui.cursor())
+  var color=AMBER if j==0 else SKY
+  var tone=Color(1.22,1.16,1.13) if hot else Color("f8eeee")
+  var area=Rect2(r.position+Vector2(0,-2 if hot and not g.reduced else 0),r.size)
+  ui.plate(g,area,"brass",tone)
+  if hot:g.dash.edge(area.grow(-6),color)
+  var q=area.get_center().round()
+  g.dash.light(x+55,q.y,81,71,color,0.5 if hot else 0.18)
+  ui.cut(g,"tuning",2*idx+j,Vector2(x+55,q.y),67 if hot else 61)
+  text(x+92,q.y-6,e.PATHS[idx][j],19,color)
+  text(x+92,q.y+23,labels[idx][j],15,PAPER,0,false)
+  ui.keycap(g,Vector2(x+217,q.y-13),str(j+1),hot)
   g.road_hits.push_front([r,e.fit.bind(j)])
- text(634,370,"本局固定   /   点击选项或按 1、2 安装",14,DIM,0,false)
- g.road_btn(1015,344,137,36,"以后再改",e.cancel_fit)
+ text(626,367,"选一件安装，随车保留",15,DIM,0,false)
+ ui.road_link(Rect2(999,341,162,39),"稍后改装   Esc",e.cancel_fit,"right",PAPER,14)
 
 func finale():
  backdrop(g,5,Rect2(0,49,1200,364),0.40)
@@ -378,5 +294,5 @@ func finale():
  text(619,168,"东岸，收到。",42)
  text(623,214,"苏医生按下开关。五秒以后，收音机里传来回应。",17,PAPER,0,false)
  text(623,250,"“看见灯了。我们这就往你们那儿开。”",19,SKY)
- text(624,303,"已恢复诊所   ·   深雾挑战现已全部开放",15,DIM)
+ text(624,303,"诊所恢复供电。大坝那头，还有一只鹿。",15,DIM)
  g.road_btn(621,334,226,47,"查看战利品    E",e.close_finale,"right",true,true,17)

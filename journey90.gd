@@ -35,7 +35,7 @@ func pick_seconds(rare=null):
  return (6 if gold else 3) if g.s.lv<5 else (3 if gold else (0 if g.s.lv>=8 else 1))
 func max_guard():return minf(g.hpmax()*0.4,20+(g.s.lv-1)*4)
 func plan_threat():
- g.s.journey.next_threat=g.s.d+randf_range(0.42,0.76)*(1.035 if g.s.k==2 else 1.0)
+ g.s.journey.next_threat=g.s.d+g.book.interval()
 func warning():
  var d=g.s.journey
  return d.sick!=0 or d.driver<35 or d.food<20
@@ -65,7 +65,7 @@ func tick(dt,dist,offline=false):
   d.check-=dt
   if d.check<=0:
    d.check+=120
-   if s.gap<=4 or g.Route.region(s.d)==3:expose(1)
+   if s.gap<=4 or g.book.area()==3:expose(1)
   if d.sick:
    d.sick_time+=dt
    if d.sick_time>=180:d.driver=maxf(0,d.driver-dt*(0.05 if d.sick==1 else 0.1))
